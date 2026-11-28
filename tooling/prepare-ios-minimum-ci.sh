@@ -21,6 +21,13 @@ runtime_version=16.0
 runtime_build=20A360
 device_id=com.apple.CoreSimulator.SimDeviceType.iPhone-14
 device_name='iPhone 14'
+if [[ ${CRUSTCAPER_IOS_ORDER_RUNTIME:-} == 15-2 ]]; then
+  runtime_id=com.apple.CoreSimulator.SimRuntime.iOS-15-2
+  runtime_version=15.2
+  runtime_build=19C51
+  device_id=com.apple.CoreSimulator.SimDeviceType.iPhone-13
+  device_name='iPhone 13'
+fi
 phase='Verify the Apple silicon runner'
 failure='The provisioning command did not finish.'
 scratch=''
@@ -104,7 +111,7 @@ if probe_runtime; then
   :
 else
   [[ $? == 1 ]] || fail 'Unable to read the simulator runtime inventory.'
-  phase='Download iOS 16.0 from Apple'
+  phase="Download iOS $runtime_version from Apple"
   record "Phase: $phase"
   installer_dir=${2:-$DEVELOPER_DIR}
   if [[ $installer_dir != "$DEVELOPER_DIR" ]]; then
@@ -118,29 +125,34 @@ else
     record "Runtime installer: $installer_release (${installer_build#Build version })"
   fi
   scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/crustcaper-ios-minimum.XXXXXXXX")
-  run_apple_platform_command download env DEVELOPER_DIR="$installer_dir" xcodebuild \
-    -downloadPlatform iOS -exportPath "$scratch" -buildVersion "$runtime_version"
-  set -- "$scratch"/*.dmg
-  [[ $# == 1 && -f $1 && -s $1 && ! -L $1 ]] \
-    || fail 'Expected exactly one regular simulator runtime disk image from Apple.'
-  phase='Import the Apple simulator runtime'
-  record "Phase: $phase"
-  run_apple_platform_command import env DEVELOPER_DIR="$installer_dir" xcodebuild -importPlatform "$1"
+  if [[ $runtime_version == 15.2 ]]; then
+    # Apple distributes this runtime as a signed installer package.
+    bash tooling/install-ios-15-2-runtime.sh "$scratch"
+  else
+    run_apple_platform_command download env DEVELOPER_DIR="$installer_dir" xcodebuild \
+      -downloadPlatform iOS -exportPath "$scratch" -buildVersion "$runtime_version"
+    set -- "$scratch"/*.dmg
+    [[ $# == 1 && -f $1 && -s $1 && ! -L $1 ]] \
+      || fail 'Expected exactly one regular simulator runtime disk image from Apple.'
+    phase='Import the Apple simulator runtime'
+    record "Phase: $phase"
+    run_apple_platform_command import env DEVELOPER_DIR="$installer_dir" xcodebuild -importPlatform "$1"
+  fi
   phase='Verify the imported iOS simulator runtime'
-  probe_runtime || fail 'The exact iOS 16.0 (20A360) runtime is unavailable after import.'
+  probe_runtime || fail "The exact iOS $runtime_version ($runtime_build) runtime is unavailable after import."
   runtime_source=Apple-download
 fi
 record "Verified runtime: iOS $runtime_version ($runtime_build)" "Runtime source: $runtime_source"
 
-phase='Create the iPhone 14 simulator'
+phase="Create the $device_name simulator"
 simulator=$(xcrun simctl create "$device_name" "$device_id" "$runtime_id" 2>/dev/null) \
-  || fail 'CoreSimulator could not create the iPhone 14 on the exact runtime.'
+  || fail "CoreSimulator could not create $device_name on the exact runtime."
 [[ $simulator =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] \
   || fail 'CoreSimulator did not return a simulator UUID.'
 printf 'simulator=%s\n' "$simulator" >> "$GITHUB_OUTPUT"
 record "Device: $device_name" "Device type identifier: $device_id" "Simulator UUID: $simulator"
 
-phase='Boot the exact iOS 16.0 simulator'
+phase="Boot the exact iOS $runtime_version simulator"
 record "Phase: $phase"
 xcrun simctl boot "$simulator" >/dev/null 2>&1 || fail "Simulator boot exited with status $?."
 xcrun simctl bootstatus "$simulator" -b >/dev/null 2>&1 || fail "Simulator bootstatus exited with status $?."

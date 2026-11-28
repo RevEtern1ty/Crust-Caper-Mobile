@@ -7,7 +7,8 @@ source_name = 'ios-order-checkout.swift'
 abort "Missing #{source_name} next to the runner project" unless File.file?(File.join(File.dirname(project_path), source_name))
 
 project = Xcodeproj::Project.new(project_path)
-target = project.new_target(:ui_test_bundle, 'CrustCaperOrderUITests', :ios, '16.0', nil, :swift)
+minimum = ENV['CRUSTCAPER_IOS_ORDER_RUNTIME'] == '15-2' ? '15.2' : '16.0'
+target = project.new_target(:ui_test_bundle, 'CrustCaperOrderUITests', :ios, minimum, nil, :swift)
 target.source_build_phase.add_file_reference(project.main_group.new_file(source_name))
 target.build_configurations.each do |config|
   config.build_settings.merge!(

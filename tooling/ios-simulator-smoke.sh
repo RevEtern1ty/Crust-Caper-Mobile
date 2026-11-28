@@ -31,8 +31,8 @@ if [[ "$checkout_smoke" == 1 && ( "$profile" != local || -z "$simulator_hint" ) 
   printf 'The iOS checkout smoke requires local Release and the exact simulator UUID.\n' >&2
   exit 2
 fi
-if [[ "$checkout_smoke" == 1 && "$checkout_runtime" != 16-0 && "$checkout_runtime" != 26-5 ]]; then
-  printf 'The iOS checkout smoke requires the iOS 16.0 or 26.5 test runtime.\n' >&2
+if [[ "$checkout_smoke" == 1 && "$checkout_runtime" != 15-2 && "$checkout_runtime" != 16-0 && "$checkout_runtime" != 26-5 ]]; then
+  printf 'The iOS checkout smoke requires a supported 15.2, 16.0 or 26.5 test runtime.\n' >&2
   exit 2
 fi
 mkdir -p "$evidence_dir"

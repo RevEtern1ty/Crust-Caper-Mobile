@@ -12,6 +12,7 @@ on:
           - native
           - pilot
           - ios-minimum
+          - ios-legacy-connected
           - ios-minimum-checkout
           - ios-current-checkout
           - ios-runner-probe
@@ -111,7 +112,7 @@ jobs:
 
   android-demo:
     name: ${{ matrix.profile == 'local' && 'Build and verify Android 9 connected checkout' || format('Compile Android {0} APK', matrix.artifact) }}
-    if: inputs.suite != 'pilot' && inputs.suite != 'ios-minimum' && inputs.suite != 'ios-minimum-checkout' && inputs.suite != 'ios-current-checkout' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: inputs.suite != 'ios-legacy-connected' && inputs.suite != 'pilot' && inputs.suite != 'ios-minimum' && inputs.suite != 'ios-minimum-checkout' && inputs.suite != 'ios-current-checkout' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
@@ -324,9 +325,74 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  ios-legacy:
+    name: Probe connected Release on iPhone 13 with iOS 15.2
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'ios-legacy-connected'
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      EXPO_NO_TELEMETRY: 1
+      COCOAPODS_DISABLE_STATS: 'true'
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CRUSTCAPER_IOS_ORDER_RUNTIME: 15-2
+      CRUSTCAPER_IOS_ORDER_SMOKE: '1'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install the Apple-signed legacy simulator and boot the exact iPhone
+        id: runtime
+        timeout-minutes: 18
+        run: bash tooling/prepare-ios-minimum-ci.sh "$RUNNER_TEMP/ios-legacy"
+      - name: Shut down the test simulator during compilation
+        env:
+          SIMULATOR_UDID: ${{ steps.runtime.outputs.simulator }}
+        run: xcrun simctl shutdown "$SIMULATOR_UDID"
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Build an isolated 15.2 candidate and run the local checkout
+        env:
+          CRUSTCAPER_IOS_SIMULATOR_UDID: ${{ steps.runtime.outputs.simulator }}
+        run: |
+          if ! brew list --versions postgresql@17 >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@17
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const app = JSON.parse(fs.readFileSync("app.json"));
+            const build = app.expo.plugins.find(p => Array.isArray(p) && p[0] === "expo-build-properties");
+            build[1].ios.deploymentTarget = "15.2";
+            fs.writeFileSync("app.json", JSON.stringify(app));
+          '
+          bash tooling/ios-connected-ci.sh "$RUNNER_TEMP/ios-legacy"
+          grep -Fx 'Simulator: iPhone 13 on iOS 15-2' "$RUNNER_TEMP/ios-legacy/simulator/evidence.txt"
+          grep -Fx 'Minimum OS: 15.2' "$RUNNER_TEMP/ios-legacy/simulator/evidence.txt"
+      - name: Remove the simulator created by the probe
+        if: always() && steps.runtime.outputs.simulator != ''
+        env:
+          SIMULATOR_UDID: ${{ steps.runtime.outputs.simulator }}
+        run: |
+          xcrun simctl shutdown "$SIMULATOR_UDID" || true
+          xcrun simctl delete "$SIMULATOR_UDID"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: '!cancelled()'
+        with:
+          name: mobile-ios-legacy-15-2-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-legacy/
+          retention-days: 7
+          if-no-files-found: warn
+
+
   ios-simulator:
     name: ${{ inputs.suite == 'ios-current-checkout' && 'Verify customer checkout on iOS 26.5' || inputs.suite == 'ios-minimum-checkout' && 'Verify customer checkout on iOS 16.0' || inputs.suite == 'ios-minimum' && 'Verify connected Release on iOS 16.0' || inputs.suite == 'pilot' && 'Build iOS Release and load menu from the local API' || 'Build and launch iOS demo on simulator' }}
-    if: inputs.suite != 'android-minimum-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: inputs.suite != 'ios-legacy-connected' && inputs.suite != 'android-minimum-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: macos-26
     timeout-minutes: ${{ (inputs.suite == 'ios-minimum-checkout' || inputs.suite == 'ios-current-checkout') && 75 || inputs.suite == 'ios-minimum' && 60 || 45 }}
     env:
