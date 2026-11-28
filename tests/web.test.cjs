@@ -550,6 +550,9 @@ test('menu controls and complete tab labels fit at 200% in both languages', asyn
       await page.goto(base);
       await shown(page, 'Double Smash');
       await doubleVisibleText(page);
+      if (locale === 'rw' && width === 320) {
+        await page.addStyleTag({ content: '[role="tab"] * { letter-spacing: 0.12em }' });
+      }
       const wordmark = page.getByText('CrustCaper', { exact: true });
       assert.equal(await wordmark.evaluate(element => getComputedStyle(element).fontSize), '42px');
       const wordmarkBox = await wordmark.boundingBox();

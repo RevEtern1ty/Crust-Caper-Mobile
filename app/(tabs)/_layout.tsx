@@ -1,4 +1,4 @@
-import { PlatformPressable } from '@react-navigation/elements';
+import { Label, PlatformPressable } from '@react-navigation/elements';
 import { Tabs, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +45,10 @@ export default function TabLayout() {
       },
       tabBarItemStyle: { flexBasis: 'auto' },
       tabBarButton: props => <PlatformPressable {...props} style={[props.style, { paddingHorizontal: 2 }]} />,
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+      tabBarLabelStyle: styles.tabLabel,
+      tabBarLabel: Platform.OS === 'web' ? ({ children, color }) => (
+        <Label numberOfLines={0} tintColor={color} style={[styles.tabLabel, styles.webTabLabel]}>{children}</Label>
+      ) : undefined,
       tabBarAllowFontScaling: true,
       tabBarLabelPosition: 'below-icon',
     }}>
@@ -66,6 +69,8 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  tabLabel: { fontSize: 12, fontWeight: '700' },
+  webTabLabel: { maxWidth: '100%' },
   header: {
     backgroundColor: colors.plum, paddingHorizontal: 16, paddingBottom: 8, gap: 8,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
