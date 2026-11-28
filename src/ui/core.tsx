@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export const colors = {
   ink: '#241620',
   plum: '#2B1827',
-  cream: '#FFF5E6',
+  cream: '#FAF6EF',
   mustard: '#F2BA4B',
   green: '#345C4A',
   muted: '#61555D',
@@ -22,10 +22,10 @@ export const colors = {
 };
 
 const type = StyleSheet.create({
-  body: { fontSize: 16, lineHeight: 24 },
-  title: { fontSize: 36, lineHeight: 40, letterSpacing: -1.3, fontWeight: '900' },
-  heading: { fontSize: 22, lineHeight: 27, letterSpacing: -0.35, fontWeight: '800' },
-  label: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  body: { fontSize: 15, lineHeight: 22 },
+  title: { fontSize: 26, lineHeight: 32, letterSpacing: -0.6, fontWeight: '800' },
+  heading: { fontSize: 19, lineHeight: 24, letterSpacing: -0.2, fontWeight: '700' },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   small: { fontSize: 14, lineHeight: 20 },
 });
 
@@ -59,11 +59,12 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy }: 
         styles.button,
         variant === 'primary' && styles.primary,
         variant === 'secondary' && styles.secondary,
-        (pressed || disabled || busy) && styles.dimmed,
+        pressed && styles.pressed,
+        (disabled || busy) && styles.dimmed,
       ]}
     >
-      {busy && <ActivityIndicator color={colors.ink} size="small" />}
-      <Text variant="label" style={styles.buttonText}>{label}</Text>
+      {busy && <ActivityIndicator color={variant === 'ghost' ? colors.green : colors.ink} size="small" />}
+      <Text variant="label" tone={variant === 'ghost' ? 'green' : 'ink'} style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
 }
@@ -99,18 +100,19 @@ export function Screen({ children, bottom, onRefresh, refreshing, safeBottom = f
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   scroll: { flex: 1 },
-  content: { padding: 18, gap: 18 },
+  content: { padding: 16, gap: 14 },
   footer: {
-    paddingHorizontal: 18, paddingTop: 12, borderTopWidth: 1,
+    paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1,
     borderTopColor: colors.border, backgroundColor: colors.cream,
   },
   button: {
-    minHeight: 48, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 11,
+    minHeight: 48, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9,
     alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8,
   },
   primary: { backgroundColor: colors.mustard },
   secondary: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  pressed: { opacity: 0.78 },
   dimmed: { opacity: 0.58 },
-  buttonText: { textAlign: 'center', flexShrink: 1 },
-  card: { borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 15, gap: 9 },
+  buttonText: { textAlign: 'center', flexShrink: 1, fontWeight: '700' },
+  card: { borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 14, gap: 8 },
 });

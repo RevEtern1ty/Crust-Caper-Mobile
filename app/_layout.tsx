@@ -50,7 +50,7 @@ function Routes() {
       headerStyle: { backgroundColor: colors.plum },
       headerTintColor: colors.cream,
       headerShadowVisible: false,
-      headerTitleStyle: { fontWeight: '800' },
+      headerTitleStyle: { fontSize: 18, fontWeight: '700' },
       headerBackButtonDisplayMode: 'minimal',
       headerLeft,
     }}>

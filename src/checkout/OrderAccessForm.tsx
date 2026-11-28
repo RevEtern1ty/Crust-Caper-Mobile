@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   stack: { gap: 6 },
   input: {
     minHeight: 48, paddingHorizontal: 12, paddingVertical: 10,
-    fontSize: 17, color: colors.ink, borderWidth: 1, borderColor: colors.border, borderRadius: 12,
+    fontSize: 16, color: colors.ink, borderWidth: 1, borderColor: colors.border, borderRadius: 12,
   },
   invalid: { borderColor: colors.red },
 });
