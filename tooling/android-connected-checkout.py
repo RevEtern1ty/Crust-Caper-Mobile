@@ -204,7 +204,7 @@ class Emulator:
         require(text(self.shell("getprop", "sys.boot_completed")) == "1", "The emulator has not finished booting")
         require(text(self.shell("am", "get-current-user")) == "0", "Expected the emulator owner profile")
         self.api_level = text(self.shell("getprop", "ro.build.version.sdk"))
-        require(self.api_level.isdecimal() and int(self.api_level) >= 28, "Android 9 or newer is required")
+        require(self.api_level.isdecimal() and int(self.api_level) >= 24, "Android 7 or newer is required")
         require(not self.reverse_mappings(), "Expected an emulator with no preexisting ADB reverse mappings")
         require(not self.package_installed(), "CrustCaper Local is already installed. Use a fresh emulator")
 
@@ -249,15 +249,19 @@ class Emulator:
                     "An in-place upgrade requires the installed fixture app")
         options = ["-r"] if replace else []
         self.install_attempted = True
-        result = text(self.adb_run("install", *options, str(apk), timeout=120))
+        if int(self.api_level) < 26:
+            result = self.install_staged(apk, expected_hash, options)
+        else:
+            result = text(self.adb_run("install", *options, str(apk), timeout=120))
         require("Success" in result.splitlines() and self.package_installed(), "Failed to install the fixture APK")
         path = text(self.shell("pm", "path", "--user", "0", PACKAGE))
         match = re.fullmatch(r"package:(/data/app/[A-Za-z0-9_./=~+-]+/base\.apk)", path)
         require(match is not None, "Could not find a single installed base APK")
-        with tempfile.TemporaryDirectory(prefix="crustcaper-apk-") as directory:
-            installed = Path(directory) / "installed.apk"
-            self.adb_run("pull", match[1], str(installed), timeout=45)
-            require(sha256(installed) == expected_hash, "Installed app bytes differ from the tested APK")
+        if int(self.api_level) >= 26:
+            with tempfile.TemporaryDirectory(prefix="crustcaper-apk-") as directory:
+                installed = Path(directory) / "installed.apk"
+                self.adb_run("pull", match[1], str(installed), timeout=45)
+                require(sha256(installed) == expected_hash, "Installed app bytes differ from the tested APK")
         launcher = text(self.shell("cmd", "package", "resolve-activity", "--brief", "--user", "0",
                                    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
                                    "-p", PACKAGE))
@@ -270,6 +274,18 @@ class Emulator:
             require(re.fullmatch(r"/data/local/tmp/crustcaper-connected\.[A-Za-z0-9]+", directory),
                     "Could not allocate a private emulator scratch directory")
             self.remote_dir = directory
+
+    def install_staged(self, apk, expected_hash, options):
+        # Older Android releases can restrict adb sync access to /data/app after installation.
+        staged = "/data/local/tmp/crustcaper-checkout-" + uuid.uuid4().hex + ".apk"
+        try:
+            self.adb_run("push", str(apk), staged, timeout=120)
+            candidate = self.adb_run("exec-out", "cat", staged, timeout=60)
+            require(hashlib.sha256(candidate).hexdigest() == expected_hash,
+                    "Staged APK bytes differ from the tested APK")
+            return text(self.shell("pm", "install", *options, staged, timeout=120))
+        finally:
+            self.shell("rm", "-f", staged)
 
     def cleanup(self):
         try:
@@ -287,7 +303,10 @@ class Emulator:
 
     def _launch_cold(self, *intent):
         self.shell("input", "keyevent", "KEYCODE_WAKEUP")
-        self.shell("wm", "dismiss-keyguard")
+        if int(self.api_level) < 26:
+            self.shell("input", "keyevent", "KEYCODE_MENU")
+        else:
+            self.shell("wm", "dismiss-keyguard")
         self.shell("am", "force-stop", "--user", "0", PACKAGE)
         response = text(self.shell("am", "start", "-W", "--user", "0", *intent, timeout=30))
         require(re.search(r"^Status:\s+ok$", response, re.MULTILINE), "Cold launch did not complete")
@@ -507,7 +526,8 @@ def checkout(args, evidence):
         device.launch()
         device.tap_label("Orders")
         device.collected(reference, code)
-        checks = ["exact installed APK", "same pending order after force-stop", "synthetic payment",
+        checks = ["PackageManager installed the hash-verified staged APK" if int(device.api_level) < 26
+                  else "exact installed APK", "same pending order after force-stop", "synthetic payment",
                   "paid kitchen order", "ready and collected updates without refresh", "collected order after force-stop"]
         if args.check_payment_return:
             summary["paymentReturnTransport"] = "Android VIEW intent for the local app scheme"

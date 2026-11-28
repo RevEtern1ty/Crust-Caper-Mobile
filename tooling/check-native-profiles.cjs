@@ -141,7 +141,9 @@ for (const profile of [resolvedStageStore.env.CRUSTCAPER_BUILD_PROFILE, build.pr
   const application = manifest.application[0];
   assert.equal(application.$['android:allowBackup'], 'false');
   assert.equal(application.$['android:usesCleartextTraffic'], 'false');
-  assert.ok(native.android.gradleProperties.some(entry => entry.key === 'android.minSdkVersion' && entry.value === '28'));
+  assert.ok(native.android.gradleProperties.some(entry => entry.key === 'android.minSdkVersion' && entry.value === '24'));
+  assert.equal(native.android.gradleProperties.find(entry => entry.key === 'reactNativeArchitectures')?.value,
+    'armeabi-v7a,arm64-v8a,x86,x86_64');
   const activities = application.activity.flatMap(activity => activity['intent-filter'] ?? []);
   const verifiedLinks = activities.filter(filter => filter.$?.['android:autoVerify'] === 'true');
   assert.equal(verifiedLinks.length, 1);

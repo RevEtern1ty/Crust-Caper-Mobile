@@ -8,7 +8,7 @@ Open the [Mobile CI runs](https://github.com/RevEtern1ty/Crust-Caper-Mobile/acti
 
 **Windows browser.** Install [Node.js 24 LTS](https://nodejs.org/en/download/archive/v24). Download `mobile-web-preview-*`, choose **Extract All**, then double-click **Start_Demo.cmd** in the extracted folder. Open the local address shown in the window and leave that window open while trying the demo. If the archive contains only the exported website, use the source instructions below. The launcher needs no npm packages or API keys.
 
-**Android phone.** Download `mobile-android-demo-*`, extract the ZIP, then transfer and open `app-release.apk` on an Android 9 or newer device. If Android prompts for permission to install this APK, follow the prompt for the app that opened it. The APK is debug-signed for demo use. The browser version is available if your device blocks sideloading.
+**Android phone.** Download `mobile-android-demo-*`, extract the ZIP, then transfer and open `app-release.apk` on an Android 7.0 or newer device. If Android prompts for permission to install this APK, follow the prompt for the app that opened it. The APK is debug-signed for demo use. The browser version is available if your device blocks sideloading.
 
 ### Place a demo order
 

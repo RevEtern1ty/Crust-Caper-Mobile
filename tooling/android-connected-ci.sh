@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 || -z $1 || -z $2 ]]; then
-  printf 'Usage: bash tooling/android-connected-ci.sh APK EVIDENCE_DIR\n' >&2
+api=${3:-28}
+if [[ $# -lt 2 || $# -gt 3 || -z $1 || -z $2 || ( "$api" != 28 && "$api" != 24 ) ]]; then
+  printf 'Usage: bash tooling/android-connected-ci.sh APK EVIDENCE_DIR [24|28]\n' >&2
   exit 2
 fi
 
@@ -66,7 +67,7 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf 'Scope: Local Release checkout on Android 9 with synthetic payment and a disposable database.\n' > "$receipt"
+printf 'Scope: Local Release checkout on Android API %s with synthetic payment and a disposable database.\n' "$api" > "$receipt"
 
 test "$(uname -sm)" = 'Linux x86_64'
 apk=$(realpath -- "$1")
@@ -89,7 +90,7 @@ for port in 18080 55432; do
   fi
 done
 scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/crustcaper-android-fixture.XXXXXXXX")
-project="crustcaper-android28-$(printf '%s' "${scratch##*.}" | tr '[:upper:]' '[:lower:]')"
+project="crustcaper-android${api}-$(printf '%s' "${scratch##*.}" | tr '[:upper:]' '[:lower:]')"
 compose=(docker --context default compose --env-file /dev/null --project-name "$project" --file "$PWD/server/compose.local.yml")
 
 phase='Build the Spring Boot fixture'
@@ -133,22 +134,22 @@ done
 $ready || { printf 'The task-owned API did not become ready on loopback.\n' >&2; exit 1; }
 printf 'API readiness: UP at %s\n' "$origin" >> "$receipt"
 
-phase='Run the connected Release checkout on Android 9'
+phase="Run the connected Release checkout on Android API $api"
 printf '\n%s\n' "$phase"
-bash tooling/run-android-emulator-ci.sh "$apk" local "$evidence_dir" 28
+bash tooling/run-android-emulator-ci.sh "$apk" local "$evidence_dir" "$api"
 
-phase='Verify the Android 9 checkout receipt and candidate APK'
-for fact in "source_sha=$source_sha" profile=local runtime_api=28 smoke_exit_status=0; do
+phase="Verify the Android API $api checkout receipt and candidate APK"
+for fact in "source_sha=$source_sha" profile=local "runtime_api=$api" smoke_exit_status=0; do
   grep -Fxq -- "$fact" "$evidence_dir/runner.txt"
 done
-python3 - "$evidence_dir/checkout/evidence.json" "$apk_sha" <<'PY'
+python3 - "$evidence_dir/checkout/evidence.json" "$apk_sha" "$api" <<'PY'
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as evidence:
     checkout = json.load(evidence)
-if checkout.get("result") != "passed" or checkout.get("profile") != "local" or checkout.get("androidApi") != 28 \
+if checkout.get("result") != "passed" or checkout.get("profile") != "local" or checkout.get("androidApi") != int(sys.argv[3]) \
         or checkout.get("apkSha256") != sys.argv[2]:
-    sys.exit("Checkout evidence did not verify the exact APK on Android API 28.")
+    sys.exit("Checkout evidence did not verify the exact APK on the requested Android runtime.")
 PY
-printf 'Android runtime API: 28\nVerified checkout: local profile and matching APK hash.\n' >> "$receipt"
+printf 'Android runtime API: %s\nVerified checkout: local profile and matching APK hash.\n' "$api" >> "$receipt"
