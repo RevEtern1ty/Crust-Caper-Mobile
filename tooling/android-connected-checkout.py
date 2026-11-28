@@ -249,15 +249,27 @@ class Emulator:
                     "An in-place upgrade requires the installed fixture app")
         options = ["-r"] if replace else []
         self.install_attempted = True
-        result = text(self.adb_run("install", *options, str(apk), timeout=120))
+        if int(self.api_level) < 26:
+            result = self.install_staged(apk, expected_hash, options)
+        else:
+            result = text(self.adb_run("install", *options, str(apk), timeout=120))
         require("Success" in result.splitlines() and self.package_installed(), "Failed to install the fixture APK")
         path = text(self.shell("pm", "path", "--user", "0", PACKAGE))
         match = re.fullmatch(r"package:(/data/app/[A-Za-z0-9_./=~+-]+/base\.apk)", path)
         require(match is not None, "Could not find a single installed base APK")
-        with tempfile.TemporaryDirectory(prefix="crustcaper-apk-") as directory:
-            installed = Path(directory) / "installed.apk"
-            self.adb_run("pull", match[1], str(installed), timeout=45)
-            require(sha256(installed) == expected_hash, "Installed app bytes differ from the tested APK")
+        if int(self.api_level) < 26:
+            diagnostic = subprocess.run([self.adb, "-s", self.serial, "shell", "stat", "-c", "%a", match[1]],
+                                        capture_output=True, timeout=12)
+            mode = text(diagnostic.stdout) if diagnostic.returncode == 0 else ""
+            if "permission denied" in text(diagnostic.stderr + diagnostic.stdout).lower():
+                print("Android denied shell access to the installed fixture APK metadata.", flush=True)
+            if re.fullmatch(r"[0-7]{3,4}", mode):
+                print(f"Installed fixture base APK mode on Android {self.api_level}: {mode}", flush=True)
+        else:
+            with tempfile.TemporaryDirectory(prefix="crustcaper-apk-") as directory:
+                installed = Path(directory) / "installed.apk"
+                self.adb_run("pull", match[1], str(installed), timeout=45)
+                require(sha256(installed) == expected_hash, "Installed app bytes differ from the tested APK")
         launcher = text(self.shell("cmd", "package", "resolve-activity", "--brief", "--user", "0",
                                    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
                                    "-p", PACKAGE))
@@ -270,6 +282,18 @@ class Emulator:
             require(re.fullmatch(r"/data/local/tmp/crustcaper-connected\.[A-Za-z0-9]+", directory),
                     "Could not allocate a private emulator scratch directory")
             self.remote_dir = directory
+
+    def install_staged(self, apk, expected_hash, options):
+        # Older Android releases can restrict adb sync access to /data/app after installation.
+        staged = "/data/local/tmp/crustcaper-checkout-" + uuid.uuid4().hex + ".apk"
+        try:
+            self.adb_run("push", str(apk), staged, timeout=120)
+            candidate = self.adb_run("exec-out", "cat", staged, timeout=60)
+            require(hashlib.sha256(candidate).hexdigest() == expected_hash,
+                    "Staged APK bytes differ from the tested APK")
+            return text(self.shell("pm", "install", *options, staged, timeout=120))
+        finally:
+            self.shell("rm", "-f", staged)
 
     def cleanup(self):
         try:
@@ -510,7 +534,8 @@ def checkout(args, evidence):
         device.launch()
         device.tap_label("Orders")
         device.collected(reference, code)
-        checks = ["exact installed APK", "same pending order after force-stop", "synthetic payment",
+        checks = ["PackageManager installed the hash-verified staged APK" if int(device.api_level) < 26
+                  else "exact installed APK", "same pending order after force-stop", "synthetic payment",
                   "paid kitchen order", "ready and collected updates without refresh", "collected order after force-stop"]
         if args.check_payment_return:
             summary["paymentReturnTransport"] = "Android VIEW intent for the local app scheme"

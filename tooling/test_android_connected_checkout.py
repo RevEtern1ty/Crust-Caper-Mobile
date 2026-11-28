@@ -1,11 +1,12 @@
 """Regression tests for the locally installed Android checkout verifier."""
 
 from importlib.util import module_from_spec, spec_from_file_location
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 
@@ -49,6 +50,26 @@ class VerifyApkTest(unittest.TestCase):
         ):
             with self.subTest(overrides=overrides), self.assertRaises(checkout.SmokeFailure):
                 self.verify(overrides)
+
+
+class StageApkTest(unittest.TestCase):
+    def test_only_verified_staged_bytes_can_reach_package_manager(self):
+        for matches in (True, False):
+            with self.subTest(matches=matches):
+                emulator = checkout.Emulator.__new__(checkout.Emulator)
+                emulator.adb_run = Mock(side_effect=[b"", b"expected" if matches else b"wrong"])
+                emulator.shell = Mock(return_value=b"Success")
+                digest = hashlib.sha256(b"expected").hexdigest()
+                if matches:
+                    self.assertEqual(emulator.install_staged(Path("local.apk"), digest, ["-r"]), "Success")
+                else:
+                    with self.assertRaisesRegex(checkout.SmokeFailure, "Staged APK bytes"):
+                        emulator.install_staged(Path("local.apk"), digest, ["-r"])
+                path = emulator.adb_run.call_args_list[0].args[2]
+                self.assertRegex(path, r"^/data/local/tmp/crustcaper-checkout-[a-f0-9]{32}\.apk$")
+                self.assertEqual(emulator.adb_run.call_args_list[1].args, ("exec-out", "cat", path))
+                expected = [("pm", "install", "-r", path)] if matches else []
+                self.assertEqual([c.args for c in emulator.shell.call_args_list], expected + [("rm", "-f", path)])
 
 
 if __name__ == "__main__":

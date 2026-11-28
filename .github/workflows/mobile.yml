@@ -247,6 +247,12 @@ jobs:
         run: |
           python3 tooling/check-android-page-size.py android/app/build/outputs/apk/release/app-release.apk \
             --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mobile-android-${{ matrix.artifact }}-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Smoke-test the same APK offline in a headless Android emulator
         if: matrix.profile != 'local'
         id: android_smoke
@@ -270,12 +276,6 @@ jobs:
           if [[ "$ANDROID_LEGACY_PROBE" == true ]]; then api=24; fi
           bash tooling/android-connected-ci.sh android/app/build/outputs/apk/release/app-release.apk \
             "$RUNNER_TEMP/crustcaper-android-smoke" "$api"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mobile-android-${{ matrix.artifact }}-${{ github.sha }}
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Retain Android emulator evidence
         if: ${{ !cancelled() && (steps.android_smoke.outcome == 'success' || steps.android_smoke.outcome == 'failure' || steps.android_connected.outcome == 'success' || steps.android_connected.outcome == 'failure') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
