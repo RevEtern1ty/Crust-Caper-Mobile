@@ -34,6 +34,7 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 
 function CustomerTabBar({ state, descriptors, navigation, insets }: TabBarProps) {
   const { buildHref } = useLinkBuilder();
+  const { locale } = useShop();
   return (
     <View role="tablist" style={[styles.tabBar, {
       paddingBottom: insets.bottom + 3, paddingLeft: insets.left, paddingRight: insets.right,
@@ -43,14 +44,26 @@ function CustomerTabBar({ state, descriptors, navigation, insets }: TabBarProps)
         const focused = state.index === index;
         const title = options?.title ?? route.name;
         const color = focused ? colors.green : colors.muted;
+        const position = index + 1;
+        const count = state.routes.length;
+        const accessibilityLabel = Platform.OS === 'ios'
+          ? copy(locale, `${title}, tab, ${position} of ${count}`, `${title}, tabu ya ${position} muri ${count}`)
+          : title;
         return (
           <PlatformPressable key={route.key}
-            role={Platform.OS === 'ios' ? 'button' : 'tab'} aria-label={title} aria-selected={focused}
+            role={Platform.OS === 'ios' ? 'button' : 'tab'} aria-label={accessibilityLabel} aria-selected={focused}
+            accessibilityLanguage={locale}
             accessibilityLargeContentTitle={title} accessibilityShowsLargeContentViewer
-            href={buildHref(route.name, route.params)}
+            href={buildHref(route.name, route.params)} pressOpacity={1}
             onPress={() => {
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true,
-                data: { behavior: { scrollToTop: focused, popToTop: focused } } });
+              const behavior = options?.tabBarRepeatedPressBehavior;
+              const event = navigation.emit({
+                type: 'tabPress', target: route.key, canPreventDefault: true,
+                data: { behavior: {
+                  scrollToTop: focused && behavior?.scrollToTop !== false,
+                  popToTop: focused && behavior?.popToTop !== false,
+                } },
+              });
               if (!focused && !event.defaultPrevented) {
                 navigation.dispatch({ ...CommonActions.navigate(route.name, route.params), target: state.key });
               }

@@ -393,9 +393,10 @@ test('keyboard selection exposes its state and changing language updates the doc
 });
 
 
-async function capture(page, name) {
-  const directory = process.env.CRUST_SCREENSHOT_DIR;
-  if (!directory) return;
+async function capture(page, name, group = '.') {
+  const root = process.env.CRUST_SCREENSHOT_DIR;
+  if (!root) return;
+  const directory = resolve(root, group);
   await mkdir(directory, { recursive: true });
   await page.screenshot({ path: resolve(directory, `${name}.png`), animations: 'disabled' });
 }
@@ -630,7 +631,8 @@ for (const [locale, names] of Object.entries({ en: ['Menu', 'Orders', 'Pickup'],
                 await page.addStyleTag({ content: '[role="tab"] * { letter-spacing: 0.12em }' });
               }
             }
-            await capture(page, `${width}-${locale}-${['menu', 'orders', 'pickup'][index]}-${scale === 1 ? 'normal' : 'enlarged'}`);
+            await capture(page, `${width}-${locale}-${['menu', 'orders', 'pickup'][index]}`,
+              scale === 1 ? 'default-100' : 'accessibility-200');
             await checkTabLayout(page, names, tabs, words, language, scale, normalSizes);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
             if (width === 320 && scale === 1) {

@@ -168,7 +168,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   return (
     <Screen onRefresh={orderId ? () => { void refresh(); } : undefined} refreshing={loading}>
       <View style={styles.intro}>
-        <Text variant="title" accessibilityRole="header" style={styles.shrink}>{directOrderId
+        <Text variant="title" accessibilityRole="header" style={styles.pageTitle}>{directOrderId
           ? t('Track order', 'Kurikirana komande') : t('Orders', 'Komande')}</Text>
         <Pressable
           accessibilityRole="button" accessibilityLabel={t('Settings', 'Igenamiterere')}
@@ -439,8 +439,12 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 }
 
 const styles = StyleSheet.create({
-  intro: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  settings: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
+  intro: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
+  pageTitle: { maxWidth: '100%' },
+  settings: {
+    width: 48, height: 48, marginLeft: 'auto', borderRadius: 12,
+    backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center',
+  },
   dimmed: { opacity: 0.6 },
   empty: { gap: 12 },
   emptyHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },

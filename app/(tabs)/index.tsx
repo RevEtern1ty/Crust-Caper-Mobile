@@ -84,7 +84,7 @@ export default function MenuScreen() {
             {!largeText && <Icon name="location-outline" size={18} color={colors.green} />}
             <View style={styles.pickupText}>
               <Text variant="small" tone="green" style={styles.storeName}>
-                {mode === 'demo' ? (largeText ? pickupArea : `Kigali · ${pickupArea}`) : pickupLocation}
+                {mode === 'demo' ? `Kigali · ${pickupArea}` : pickupLocation}
               </Text>
               <Text variant="small" tone="muted">
                 {mode === 'demo' ? pickupAvailability : `${pickupArea} · ${pickupAvailability}`}
