@@ -204,7 +204,7 @@ class Emulator:
         require(text(self.shell("getprop", "sys.boot_completed")) == "1", "The emulator has not finished booting")
         require(text(self.shell("am", "get-current-user")) == "0", "Expected the emulator owner profile")
         self.api_level = text(self.shell("getprop", "ro.build.version.sdk"))
-        require(self.api_level.isdecimal() and int(self.api_level) >= 28, "Android 9 or newer is required")
+        require(self.api_level.isdecimal() and int(self.api_level) >= 24, "Android 7 or newer is required")
         require(not self.reverse_mappings(), "Expected an emulator with no preexisting ADB reverse mappings")
         require(not self.package_installed(), "CrustCaper Local is already installed. Use a fresh emulator")
 
@@ -287,7 +287,10 @@ class Emulator:
 
     def _launch_cold(self, *intent):
         self.shell("input", "keyevent", "KEYCODE_WAKEUP")
-        self.shell("wm", "dismiss-keyguard")
+        if int(self.api_level) < 26:
+            self.shell("input", "keyevent", "KEYCODE_MENU")
+        else:
+            self.shell("wm", "dismiss-keyguard")
         self.shell("am", "force-stop", "--user", "0", PACKAGE)
         response = text(self.shell("am", "start", "-W", "--user", "0", *intent, timeout=30))
         require(re.search(r"^Status:\s+ok$", response, re.MULTILINE), "Cold launch did not complete")

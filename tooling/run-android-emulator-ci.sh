@@ -2,18 +2,19 @@
 set -euo pipefail
 
 if [[ $# != 4 || ( $2 != demo && $2 != stage && $2 != local ) ]]; then
-  printf 'Usage: %s APK {demo|stage} EVIDENCE_DIR {28|35}\n       %s APK local EVIDENCE_DIR 28\n' "$0" "$0" >&2
+  printf 'Usage: %s APK {demo|stage} EVIDENCE_DIR {28|35}\n       %s APK local EVIDENCE_DIR {24|28}\n' "$0" "$0" >&2
   exit 2
 fi
 apk=$1
 profile=$2
 evidence_dir=$3
 api=$4
-if [[ "$profile" == local && "$api" != 28 ]]; then
-  printf 'The connected Android smoke requires API 28.\n' >&2
+if [[ "$profile" == local && "$api" != 28 && "$api" != 24 ]] || [[ "$api" == 24 && "$profile" != local ]]; then
+  printf 'API 24 is for connected checkout. Connected checkout supports API 24 and 28.\n' >&2
   exit 2
 fi
 case "$api" in
+  24) image='system-images;android-24;google_apis;x86' ;;
   28) image='system-images;android-28;google_apis;x86_64' ;;
   35) image='system-images;android-35;default;x86_64' ;;
   *) printf 'Unsupported smoke API level %s.\n' "$api" >&2; exit 2 ;;
@@ -104,7 +105,12 @@ observed_api="$(timeout --kill-after=2s 8s adb shell getprop ro.build.version.sd
 printf 'runtime_api=%s\n' "$observed_api" >> "$receipt"
 test "$observed_api" = "$api"
 timeout --kill-after=2s 12s adb shell input keyevent KEYCODE_WAKEUP
-timeout --kill-after=2s 12s adb shell wm dismiss-keyguard
+if [[ "$api" == 24 ]]; then
+  timeout --kill-after=2s 12s adb shell input keyevent KEYCODE_MENU
+  test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = x86
+else
+  timeout --kill-after=2s 12s adb shell wm dismiss-keyguard
+fi
 if [[ "$profile" == local ]]; then
   printf 'checkout_transport=emulator-host-alias\n' >> "$receipt"
   timeout --signal=INT --kill-after=55s 7m python3 tooling/android-connected-checkout.py \

@@ -16,6 +16,7 @@ on:
           - ios-current-checkout
           - ios-runner-probe
           - android-minimum-connected
+          - android-legacy-connected
         default: native
       android_apk_run:
         description: Successful Mobile CI run ID with a demo APK for pilot checks
@@ -110,7 +111,7 @@ jobs:
           retention-days: 14
 
   android-demo:
-    name: ${{ matrix.profile == 'local' && 'Build and verify Android 9 connected checkout' || format('Compile Android {0} APK', matrix.artifact) }}
+    name: ${{ matrix.profile == 'local' && format('Verify connected checkout on {0}', matrix.artifact) || format('Compile Android {0} APK', matrix.artifact) }}
     if: inputs.suite != 'pilot' && inputs.suite != 'ios-minimum' && inputs.suite != 'ios-minimum-checkout' && inputs.suite != 'ios-current-checkout' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -118,12 +119,15 @@ jobs:
       fail-fast: false
       matrix:
         include: >-
-          ${{ fromJSON(inputs.suite == 'android-minimum-connected'
+          ${{ fromJSON(inputs.suite == 'android-legacy-connected'
+              && '[{"profile":"local","artifact":"local-api24-x86"}]'
+              || inputs.suite == 'android-minimum-connected'
               && '[{"profile":"local","artifact":"local-api28"}]'
               || '[{"profile":"demo","artifact":"demo"},{"profile":"stage","artifact":"connected-ci"}]') }}
     env:
       EXPO_NO_TELEMETRY: 1
       CRUSTCAPER_BUILD_PROFILE: ${{ matrix.profile }}
+      ANDROID_LEGACY_PROBE: ${{ inputs.suite == 'android-legacy-connected' }}
       CRUSTCAPER_API_BASE_URL: ${{ matrix.profile == 'local' && 'http://10.0.2.2:18080/api/v1' || 'https://api-stage.crustcaper.invalid/api/v1' }}
       CRUSTCAPER_STORE_ID: ${{ matrix.profile == 'local' && 'kigali' || 'ci-test-store' }}
       CRUSTCAPER_PSP_HOSTS: checkout.crustcaper.invalid
@@ -166,9 +170,15 @@ jobs:
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
+          archs=arm64-v8a,x86_64
+          extra=()
+          if [[ "$ANDROID_LEGACY_PROBE" == true ]]; then
+            archs=armeabi-v7a,arm64-v8a,x86,x86_64
+            extra+=('-Pandroid.minSdkVersion=24')
+          fi
           bash ./gradlew --no-daemon --max-workers=2 ':app:assembleRelease' \
             '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8' \
-            '-PreactNativeArchitectures=arm64-v8a,x86_64'
+            "-PreactNativeArchitectures=$archs" "${extra[@]}"
       - name: Verify the APK identity, permissions, signature, embedded settings and bundled JS
         shell: bash
         run: |
@@ -176,6 +186,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           expected_package="com.crustcaper.mobile.$CRUSTCAPER_BUILD_PROFILE"
           expected_min_sdk=$(node -p 'require("./app.json").expo.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === "expo-build-properties")[1].android.minSdkVersion')
+          if [[ "$ANDROID_LEGACY_PROBE" == true ]]; then expected_min_sdk=24; fi
           signer=$("$tools/apksigner" verify --print-certs "$apk")
           printf '%s\n' "$signer"
           grep -Eq '^Signer #[[:digit:]]+ certificate DN: .*CN=Android Debug([,[:space:]]|$)' <<< "$signer"
@@ -185,6 +196,15 @@ jobs:
           architectures=$(grep '^native-code:' <<< "$manifest")
           grep -Fq "'arm64-v8a'" <<< "$architectures"
           grep -Fq "'x86_64'" <<< "$architectures"
+          if [[ "$ANDROID_LEGACY_PROBE" == true ]]; then
+            grep -Fq "'armeabi-v7a'" <<< "$architectures"
+            grep -Fq "'x86'" <<< "$architectures"
+            for abi in armeabi-v7a x86; do
+              for lib in libhermesvm.so libreactnative.so libappmodules.so; do
+                unzip -Z1 "$apk" | grep -Fx "lib/$abi/$lib" >/dev/null
+              done
+            done
+          fi
           permissions=$("$tools/aapt" dump permissions "$apk")
           for permission in android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE android.permission.SYSTEM_ALERT_WINDOW; do
             if grep -Fq "name='$permission'" <<< "$permissions"; then
@@ -240,14 +260,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Verify a connected pickup order on Android 9
+      - name: Verify a connected pickup order on the selected Android runtime
         if: matrix.profile == 'local'
         id: android_connected
         timeout-minutes: 30
         shell: bash
         run: |
+          api=28
+          if [[ "$ANDROID_LEGACY_PROBE" == true ]]; then api=24; fi
           bash tooling/android-connected-ci.sh android/app/build/outputs/apk/release/app-release.apk \
-            "$RUNNER_TEMP/crustcaper-android-smoke"
+            "$RUNNER_TEMP/crustcaper-android-smoke" "$api"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mobile-android-${{ matrix.artifact }}-${{ github.sha }}
@@ -326,7 +348,7 @@ jobs:
 
   ios-simulator:
     name: ${{ inputs.suite == 'ios-current-checkout' && 'Verify customer checkout on iOS 26.5' || inputs.suite == 'ios-minimum-checkout' && 'Verify customer checkout on iOS 16.0' || inputs.suite == 'ios-minimum' && 'Verify connected Release on iOS 16.0' || inputs.suite == 'pilot' && 'Build iOS Release and load menu from the local API' || 'Build and launch iOS demo on simulator' }}
-    if: inputs.suite != 'android-minimum-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: inputs.suite != 'android-minimum-connected' && inputs.suite != 'android-legacy-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: macos-26
     timeout-minutes: ${{ (inputs.suite == 'ios-minimum-checkout' || inputs.suite == 'ios-current-checkout') && 75 || inputs.suite == 'ios-minimum' && 60 || 45 }}
     env:

@@ -171,3 +171,7 @@ CRUSTCAPER_API_BASE_URL=http://127.0.0.1:18080/api/v1 \
 Для каждого дефекта укажите симптом, среду и исходный SHA. Зафиксируйте воспроизведение, исправление, команду регрессии, SHA кандидата и наблюдаемый исход. В отчёте по кандидату доступны статусы «пройдено», «не пройдено» и «не проверялось» с указанием причины. Для визуальной проверки приложите ссылку на снимок, экран, локаль, размер и итог просмотра. Действия с недостоверной ценой, двойным заказом и потерей сохранённых данных блокируют допуск затронутого сценария.
 
 Для выпуска нужны артефакт с подписью, пробная раскатка, окно наблюдения, способ остановки и решение ответственного за выпуск. Приложите отдельные строки доказательств для браузера, экспорта JS, APK или AAB, iOS, реального устройства и подключённой оплаты.
+
+## Android 7 compatibility probe
+
+Dispatch Mobile CI with `suite=android-legacy-connected`. This isolated local Release overrides the Android minimum to API 24 for that Gradle invocation, packages ARMv7, ARM64, x86 and x86_64, verifies the merged APK manifest and core 32-bit libraries, and exercises checkout, payment return and session termination on an Android 7.0 x86 emulator. Confirm the terminal emulator receipt matches the APK SHA-256. The regular release configuration retains its declared minimum until this candidate passes acceptance. ARMv7 packaging and a successful 32-bit x86 run each supply separate evidence. Physical ARM devices, limited-memory performance and live hosted payment require their own measurements.
