@@ -1135,7 +1135,7 @@ test('a delayed payment keeps its polling window through Orders and Settings', {
   assert.equal(reads, before, 'The order pauses its polling while Settings has focus');
   await page.clock.resume();
   observed = nextRead();
-  await page.getByLabel(/(?:, back|Go back)$/i).click();
+  await page.getByRole('link', { name: /^Subira(?: · .+)?$/ }).click();
   await page.waitForURL(origin + '/orders');
   await observed;
   await shown(page, kinyarwanda);
@@ -1818,7 +1818,7 @@ test('a saved Orders action error follows the chosen language and keeps its supp
   await button(page, 'Settings').click();
   await button(page, 'Kinyarwanda').click();
   await shown(page, 'Amagenamiterere');
-  await page.getByLabel(/(?:, back|Go back)$/i).click();
+  await page.getByRole('link', { name: /^Subira(?: · .+)?$/ }).click();
   await page.waitForURL(origin + '/orders');
   const reorder = button(page, 'Reba komande nshya isa n’iyi');
   await reorder.waitFor();
@@ -3018,7 +3018,7 @@ test('a saved order denied with a private 404 offers phone verification for its 
   await button(page, 'Settings').click();
   await button(page, 'Kinyarwanda').click();
   await shown(page, 'Amagenamiterere');
-  await page.getByLabel(/(?:, back|Go back)$/i).click();
+  await page.getByRole('link', { name: /^Subira(?: · .+)?$/ }).click();
   await page.waitForURL(origin + '/orders');
   await checkContext('Emeza iyi komande ukoresheje telefoni', 'Emeza nimero ya telefoni kugira ngo ufungure iyi komande yabitswe.',
     'Nimero ya komande', 'saved-order-404-rw');
