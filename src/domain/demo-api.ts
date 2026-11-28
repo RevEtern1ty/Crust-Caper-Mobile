@@ -1,4 +1,5 @@
 import { createDemoMenu } from './demo-menu'
+import { MAX_CART_LINES } from './cart'
 import { ApiError } from './types'
 import type {
   CartLine,
@@ -240,7 +241,7 @@ export function createDemoApi({
         const availableMenu = currentMenu(menu(timestamp), data, timestamp)
         if (input.storeId !== availableMenu.store.id
           || !input.lines.length
-          || input.lines.length > 50
+          || input.lines.length > MAX_CART_LINES
           || !input.lines.every(validQuoteLine)) {
           throw new ApiError('invalid_input')
         }

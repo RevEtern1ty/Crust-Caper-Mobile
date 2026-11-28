@@ -9,7 +9,7 @@ import type { PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 import { CHECKOUT_JOURNAL_KEY, type GuestSessionLifecycle } from '../checkout/controller';
 import { paymentReturnOrderId } from '../checkout/payment-return';
-import { lineKey, MAX_QUANTITY } from '../domain/cart';
+import { lineKey, MAX_CART_LINES, MAX_QUANTITY } from '../domain/cart';
 import { createDemoApi } from '../domain/demo-api';
 import type { CartLine, DemoApi, Locale, Menu, ShopApi } from '../domain/types';
 import { createLiveApi, type ConnectedConfig, type LiveShopApi } from '../live/http-api';
@@ -230,6 +230,7 @@ export function ShopProvider({ children }: PropsWithChildren) {
   const addLine = (line: CartLine) => updateDraft(current => {
     const key = lineKey(line);
     const existing = current.cart.find(item => lineKey(item) === key);
+    if (!existing && current.cart.length >= MAX_CART_LINES) return current;
     if (existing && existing.quantity > MAX_QUANTITY) return current;
     const cart = existing
       ? current.cart.map(item => lineKey(item) === key

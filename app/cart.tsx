@@ -2,7 +2,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { cartLineUnavailable } from '../src/checkout/cart-review';
-import { itemOptions } from '../src/checkout/labels';
+import { cartLineLimitNotice, itemOptions } from '../src/checkout/labels';
+import { MAX_CART_LINES } from '../src/domain/cart';
 import { lineKey, MAX_QUANTITY, useShop } from '../src/state/shop';
 import { Button, Card, colors, Icon, Screen, Text } from '../src/ui/core';
 import { copy, money } from '../src/ui/format';
@@ -16,7 +17,8 @@ export default function CartScreen() {
     return { line, product, unavailable: status === 'ready' ? cartLineUnavailable(line, product) : null };
   });
   const closed = status === 'ready' && menu?.store.open === false;
-  const needsEdit = items.some(({ unavailable }) => unavailable !== null);
+  const tooManyLines = cart.length > MAX_CART_LINES;
+  const needsEdit = tooManyLines || items.some(({ unavailable }) => unavailable !== null);
   const checkoutReady = checkoutAllowed && count > 0 && status === 'ready' && !closed && !needsEdit && !draftSaving && !draftStorageError;
 
   useFocusEffect(useCallback(() => {
@@ -31,6 +33,7 @@ export default function CartScreen() {
     <Screen safeBottom bottom={count > 0 && <Button label={copy(locale, 'Choose pickup time', 'Hitamo igihe cyo kwakira')}
       disabled={!checkoutReady} onPress={() => router.push('/checkout')} />}>
       <Text variant="title" accessibilityRole="header">{copy(locale, 'Your cart', 'Igitebo cyawe')}</Text>
+      {tooManyLines && <Text accessibilityRole="alert" tone="red">{cartLineLimitNotice(locale)}</Text>}
       {cart.length === 0 && <Card>
         <Icon name="bag-handle-outline" size={28} />
         <Text variant="heading">{copy(locale, 'Your cart is empty', 'Igitebo cyawe kirimo ubusa')}</Text>

@@ -7,7 +7,8 @@ import { useCheckout, useRouteActionGuard } from '../src/checkout/context';
 import { normalizePhone } from '../src/checkout/contact';
 import type { CheckoutContact } from '../src/checkout/controller';
 import { fieldErrorProps } from '../src/checkout/field-error';
-import { checkoutError, changeLabel, itemName, itemOptions, orderItemLabels } from '../src/checkout/labels';
+import { cartLineLimitNotice, checkoutError, changeLabel, itemName, itemOptions, orderItemLabels } from '../src/checkout/labels';
+import { MAX_CART_LINES } from '../src/domain/cart';
 import { DEMO_PHONE } from '../src/domain/demo-api';
 import { ApiError, type CartLine, type OrderLine, type PickupSlot, type Quote } from '../src/domain/types';
 import { useShop } from '../src/state/shop';
@@ -59,7 +60,8 @@ export default function CheckoutScreen() {
   const quoteExpiresAt = matchingReview ? Date.parse(matchingReview.expiresAt) : Infinity;
   const quote = quoteExpiresAt > now ? matchingReview : null;
   const quotedCart = quote ? reviewCheckoutCart(cart, quote) : null;
-  const requiresCartEdit = quotedCart?.requiresCartEdit ?? false;
+  const tooManyLines = cart.length > MAX_CART_LINES;
+  const requiresCartEdit = tooManyLines || (quotedCart?.requiresCartEdit ?? false);
   const reviewedLines: { current: OrderLine; previous: CartLine | undefined }[] =
     quotedCart?.available ?? cart.map((current) => ({ current, previous: current }));
   const unfinished = journal?.active && journal.active.phase !== 'tracking';
@@ -369,6 +371,7 @@ export default function CheckoutScreen() {
     <Screen key={quote ? 'review' : 'details'} safeBottom bottom={(
       <View style={styles.stack}>
         {problem && !(closed && problem.canEditCart) && <Text selectable tone="red" accessibilityRole="alert">{problem.message}</Text>}
+        {tooManyLines && <Text tone="red" accessibilityRole="alert">{cartLineLimitNotice(locale)}</Text>}
         {requiresCartEdit || closed ? (
           <Button label={t('Edit cart', 'Hindura agatebo')} onPress={editCart} disabled={controlsLocked} />
         ) : (
@@ -447,7 +450,7 @@ export default function CheckoutScreen() {
         <Text variant="heading" accessibilityRole="header">{t('Order summary', 'Incamake ya komande')}</Text>
         {quote && reviewedSlot && <Text variant="small" tone="muted">{t('Pickup', 'Gufata komande')} · {slotLabel(reviewedSlot, locale)}</Text>}
         {quote?.changes.filter(({ kind }) => kind === 'slot').map((change, index) => <Text key={index} tone="red">{changeLabel(change, locale, menu)}</Text>)}
-        {requiresCartEdit && <Text tone="red" accessibilityRole="alert">
+        {quotedCart?.requiresCartEdit && <Text tone="red" accessibilityRole="alert">
           {t('Your cart cannot be filled as selected. Edit it to continue.', 'Ibyo wahisemo mu gatebo ntibiboneka uko biri. Hindura agatebo kugira ngo ukomeze.')}
         </Text>}
         {quotedCart?.removed.map((line) => (

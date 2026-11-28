@@ -158,6 +158,40 @@ test('rapid quantity changes accumulate while respecting the cart limit', async 
   assert.deepEqual(errors, []);
 });
 
+test('the customer can edit a full cart and recover an oversized saved cart', async t => {
+  const { page } = await newPage(await newContext(t));
+  const cart = Array.from({ length: 49 }, (_, index) => ({
+    sku: `previous-menu-${index}`, modifierIds: [], unitPrice: 1000, quantity: 1,
+  }));
+  cart.push({ sku: 'double-smash', modifierIds: [], unitPrice: 9200, quantity: 1 });
+  async function restore(lines, route) {
+    await page.evaluate(({ key, lines }) => {
+      sessionStorage.setItem(key, JSON.stringify({ cart: lines, locale: 'en' }));
+    }, { key: draftStorageKey, lines });
+    await page.goto(base + route);
+  }
+
+  await restore(cart, '/product/fries');
+  await shown(page, /An order can include up to 50/);
+  assert.equal(await button(page, /^Add to cart/).isDisabled(), true);
+
+  await page.goto(base + '/product/double-smash');
+  await button(page, /^Add to cart/).click();
+  await page.waitForFunction(key => {
+    const lines = JSON.parse(sessionStorage.getItem(key)).cart;
+    return lines.length === 50 && lines.find(line => line.sku === 'double-smash')?.quantity === 2;
+  }, draftStorageKey);
+
+  await restore([...cart, { sku: 'fries', modifierIds: [], unitPrice: 2400, quantity: 1 }], '/checkout');
+  await shown(page, /An order can include up to 50/);
+  assert.equal(await page.getByText('Your cart cannot be filled as selected. Edit it to continue.').count(), 0);
+  await button(page, 'Edit cart').click();
+  await shown(page, /An order can include up to 50/);
+  assert.equal(await button(page, 'Choose pickup time').isDisabled(), true);
+  await button(page, 'Remove one previous-menu-0').click();
+  await page.getByText(/An order can include up to 50/).waitFor({ state: 'detached' });
+});
+
 test('a failed cart read keeps saved data and can recover without reloading', async t => {
   const { page, errors } = await newPage(await newContext(t, 320, 568));
   await fillCart(page);

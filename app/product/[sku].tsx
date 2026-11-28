@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { cartLineLimitNotice } from '../../src/checkout/labels';
+import { MAX_CART_LINES } from '../../src/domain/cart';
 import type { CartLine, Product } from '../../src/domain/types';
 import { lineKey, MAX_QUANTITY, useShop } from '../../src/state/shop';
 import { CartHeaderButton } from '../../src/ui/cart-header-button';
@@ -22,6 +24,7 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
   const editingKey = editing ? lineKey(editing) : null;
   const matchingQuantity = cart.find(item => lineKey(item) === key && key !== editingKey)?.quantity ?? 0;
   const exceedsLimit = matchingQuantity + (editing?.quantity ?? 1) > MAX_QUANTITY;
+  const cartFull = !editing && matchingQuantity === 0 && cart.length >= MAX_CART_LINES;
 
   function updateCart() {
     if (hasUnavailableOptions) return;
@@ -35,7 +38,7 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
     <Screen safeBottom bottom={<Button
       label={editing ? copy(locale, `Save item · ${money(unitPrice * editing.quantity)}`, `Bika · ${money(unitPrice * editing.quantity)}`)
         : copy(locale, `Add to cart · ${money(unitPrice)}`, `Shyira mu gitebo · ${money(unitPrice)}`)}
-      disabled={!product.available || hasUnavailableOptions || exceedsLimit || !hydrated}
+      disabled={!product.available || hasUnavailableOptions || exceedsLimit || cartFull || !hydrated}
       onPress={updateCart}
     />}>
       <Stack.Screen options={{
@@ -85,6 +88,7 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
         })}
       </View>}
       {exceedsLimit && <Text tone="red">{copy(locale, `Limit of ${MAX_QUANTITY} for the same item and options.`, `Umubare ntarengwa w’ifunguro rifite ibyo wahisemo ni ${MAX_QUANTITY}.`)}</Text>}
+      {cartFull && <Text accessibilityRole="alert" tone="red">{cartLineLimitNotice(locale)}</Text>}
     </Screen>
   );
 }

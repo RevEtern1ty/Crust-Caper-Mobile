@@ -1,6 +1,13 @@
 import { ApiError, type CartLine, type KitchenStatus, type Locale, type Menu, type OrderLine, type PaymentStatus, type QuoteChange } from '../domain/types';
 import { copy, money } from '../ui/format';
 import { CheckoutError } from './controller';
+import { MAX_CART_LINES } from '../domain/cart';
+
+export function cartLineLimitNotice(locale: Locale) {
+  return copy(locale,
+    `An order can include up to ${MAX_CART_LINES} different items or combinations of options. Remove items from your cart to continue.`,
+    `Komande imwe ishobora kugira amafunguro atandukanye cyangwa amahitamo atandukanye agera kuri ${MAX_CART_LINES}. Kuramo amwe mu gatebo kugira ngo ukomeze.`);
+}
 
 const kitchenStatus: Record<KitchenStatus, [string, string]> = {
   awaiting_payment: ['Awaiting payment', 'Gutegereza ubwishyu'],
