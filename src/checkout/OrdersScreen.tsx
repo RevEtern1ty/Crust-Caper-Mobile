@@ -439,7 +439,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 }
 
 const styles = StyleSheet.create({
-  intro: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
+  intro: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 8, rowGap: 4 },
   pageTitle: { maxWidth: '100%' },
   settings: {
     width: 48, height: 48, marginLeft: 'auto', borderRadius: 12,

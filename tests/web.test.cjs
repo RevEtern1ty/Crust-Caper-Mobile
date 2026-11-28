@@ -604,6 +604,7 @@ for (const [locale, names] of Object.entries({ en: ['Menu', 'Orders', 'Pickup'],
     const language = button(page, locale === 'rw' ? 'Guhitamo ururimi' : 'Language settings');
     for (const width of [320, 390, 430]) {
       await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      let normalTitleTop;
       for (const [index, name] of names.entries()) {
         await page.goto(base);
         await shown(page, 'Double Smash');
@@ -634,6 +635,11 @@ for (const [locale, names] of Object.entries({ en: ['Menu', 'Orders', 'Pickup'],
             await capture(page, `${width}-${locale}-${['menu', 'orders', 'pickup'][index]}`,
               scale === 1 ? 'default-100' : 'accessibility-200');
             await checkTabLayout(page, names, tabs, words, language, scale, normalSizes);
+            if (scale === 1) {
+              const { y } = await heading.boundingBox();
+              normalTitleTop ??= y;
+              assert.ok(Math.abs(y - normalTitleTop) <= 1, 'Page titles start at the same height on each tab');
+            }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
             if (width === 320 && scale === 1) {
               assert.ok(await isInViewport(primary), `${name}: first dish or primary action must be visible without scrolling`);
