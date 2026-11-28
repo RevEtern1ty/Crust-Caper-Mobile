@@ -168,11 +168,8 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   return (
     <Screen onRefresh={orderId ? () => { void refresh(); } : undefined} refreshing={loading}>
       <View style={styles.intro}>
-        <View style={styles.titleGroup}>
-          <Text variant="title" accessibilityRole="header">{directOrderId
-            ? t('Track order', 'Kurikirana komande') : t('Orders', 'Komande')}</Text>
-          {!directOrderId && <Text variant="small" tone="muted">{t('Track pickup on this device.', 'Kurikirana komande kuri iki gikoresho.')}</Text>}
-        </View>
+        <Text variant="title" accessibilityRole="header" style={styles.shrink}>{directOrderId
+          ? t('Track order', 'Kurikirana komande') : t('Orders', 'Komande')}</Text>
         <Pressable
           accessibilityRole="button" accessibilityLabel={t('Settings', 'Igenamiterere')}
           onPress={() => router.push('/settings')} style={({ pressed }) => [styles.settings, pressed && styles.dimmed]}
@@ -185,7 +182,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
         <Card>
           <Text tone="red" accessibilityRole="alert">{t('Saved orders could not be opened.', 'Komande zabitswe ntizashoboye gufungurwa.')}</Text>
           <Button label={t('Try opening saved orders again', 'Ongera ugerageze gufungura komande zabitswe')}
-            variant="secondary" busy={busy} onPress={() => { void retryRestore(); }} />
+            busy={busy} onPress={() => { void retryRestore(); }} />
         </Card>
       )}
       {!directOrderId && !journal && !restoreFailed && <Text tone="muted">{t('Opening saved orders…', 'Turimo gufungura komande zabitswe…')}</Text>}
@@ -193,12 +190,12 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
       {checkoutAllowed && activeOrder && !order && failed && !needsPhoneVerification && (
         <Button
           label={t('Restore saved checkout', 'Ongera ufungure ubwishyu bwabitswe')}
-          onPress={() => resume()} variant="secondary" busy={busy || action === 'resume'} disabled={!hydrated}
+          onPress={() => resume()} busy={busy || action === 'resume'} disabled={!hydrated}
         />
       )}
       {ongoingCreate && (
         <Card>
-          <Text variant="heading">{t('Finish your last checkout', 'Rangiza kwishyura komande ya nyuma')}</Text>
+          <Text variant="heading" accessibilityRole="header">{t('Finish your last checkout', 'Rangiza kwishyura komande ya nyuma')}</Text>
           <Text>{t('Continue with the same order request.', 'Komeza icyifuzo cya komande kimwe.')}</Text>
           {checkoutAllowed && <Button label={t('Resume checkout', 'Komeza kwishyura')} onPress={() => resume()} busy={busy || action === 'resume'} disabled={!hydrated} />}
           {requestPendingOrderRecovery && <Button label={t('Recover checkout by phone', 'Ongera ufungure ubwishyu ukoresheje telefoni')}
@@ -210,34 +207,26 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 
       {journal && !orderId && !ongoingCreate && (
         <Card style={styles.empty}>
-          <View style={styles.emptyIcon}><Icon name="receipt-outline" size={28} color={colors.plum} /></View>
-          <Text variant="heading">{t('No orders yet', 'Nta komande uragira')}</Text>
+          <View style={styles.emptyHeading}>
+            <Icon name="receipt-outline" size={22} color={colors.plum} />
+            <Text variant="heading" accessibilityRole="header" style={styles.shrink}>{t('No orders yet', 'Nta komande uragira')}</Text>
+          </View>
           <Text tone="muted">{t('Your pickup order and its status will appear here.', 'Komande yawe n’uko ihagaze bizagaragara hano.')}</Text>
           <Button label={t('Browse the menu', 'Reba ibiribwa')} onPress={() => router.navigate('/(tabs)')} />
         </Card>
       )}
 
-      {!directOrderId && mode === 'connected' && checkoutAllowed && api.requestOrderAccess && api.verifyOrderAccess && (
-        <Button label={needsPhoneVerification
-          ? t('Verify this order by phone', 'Emeza iyi komande ukoresheje telefoni')
-          : t('Find an order from another device', 'Shaka komande yakozwe ku kindi gikoresho')} variant="secondary"
-          onPress={() => router.push({
-            pathname: '/order-recovery',
-            params: { from: 'orders', ...(needsPhoneVerification && savedOrderId ? { orderCode: displayOrderId(savedOrderId).slice(1) } : {}) },
-          })} />
-      )}
-
       {order && (
         <>
           <View style={styles.statusCard}>
-            <View style={styles.statusHeader}>
-              <Text variant="label" tone="mustard">{displayOrderId(order.id)}</Text>
-              <Text variant="small" tone="cream">{money(order.total)}</Text>
-            </View>
             <Text variant="heading" tone="cream" accessibilityLiveRegion="polite">{inconsistentPayment
               ? t('Checking payment status…', 'Turimo kugenzura ubwishyu…')
               : kitchenLabel(order.status, locale)}</Text>
             {!inconsistentPayment && <Text tone="cream">{paymentLabel(order.paymentStatus, locale)}</Text>}
+            <View style={styles.orderMeta}>
+              <Text variant="label" tone="mustard">{displayOrderId(order.id)}</Text>
+              <Text variant="label" tone="cream">{money(order.total)}</Text>
+            </View>
             <View style={styles.statusDivider} />
             <View style={styles.pickupTime}>
               <Icon name="time-outline" color={colors.mustard} size={20} />
@@ -270,7 +259,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
                 : t('This payment is being checked. You can leave and come back here.', 'Ubu bwishyu buracyagenzurwa. Ushobora kugenda ukagaruka hano.')}</Text>
               {checkoutAllowed && !order.recoveryReadOnly && (mode === 'demo' || order.status === 'awaiting_payment') && <Button
                 label={mode === 'demo' ? t('Open existing demo payment', 'Fungura ubwishyu bw’igerageza busanzwe') : t('Open payment', 'Fungura aho kwishyurira')}
-                onPress={() => resume()} variant="secondary" busy={busy || action === 'resume'} disabled={!hydrated}
+                onPress={() => resume()} busy={busy || action === 'resume'} disabled={!hydrated}
               />}
             </Card>
           )}
@@ -295,7 +284,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
             && (order.paymentStatus !== 'processing' || (mode === 'connected' && order.status === 'cancelled')) && (
             <Button
               label={t('Restore saved checkout', 'Ongera ufungure ubwishyu bwabitswe')}
-              onPress={() => resume()} variant="secondary" busy={busy || action === 'resume'} disabled={!hydrated}
+              onPress={() => resume()} busy={busy || action === 'resume'} disabled={!hydrated}
             />
           )}
 
@@ -315,7 +304,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
           )}
 
           <Card>
-            <Text variant="heading">{t('Order details', 'Ibisobanuro bya komande')}</Text>
+            <Text variant="heading" accessibilityRole="header">{t('Order details', 'Ibisobanuro bya komande')}</Text>
             {order.lines.map((line) => {
               const { name, options } = orderItemLabels(line, locale, menu);
               return (
@@ -345,7 +334,8 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
               <Text variant="small" tone="muted">{t('The receipt is pending.', 'Inyemezabwishyu iracyategerejwe.')}</Text>
             )}
             {!directOrderId && !order.recoveryReadOnly && !inconsistentPayment && (order.paymentStatus === 'paid' || order.status === 'cancelled') ? (
-              <Button label={t('Review reorder', 'Reba komande nshya isa n’iyi')} variant="secondary" busy={action === 'reorder'}
+              <Button label={t('Review reorder', 'Reba komande nshya isa n’iyi')}
+                variant={!ongoingCreate && !repeat && (expiredHold || order.status === 'collected') ? 'primary' : 'secondary'} busy={action === 'reorder'}
                 disabled={!!action || (expiredHold && busy)} onPress={() => {
                   void run('reorder', async () => {
                     if (expiredHold) await finishExpiredHold(order);
@@ -400,11 +390,23 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
       {(problem || failed) && <Text selectable accessibilityRole="alert" tone="red">{problem ? checkoutError(problem.error, locale) : needsPhoneVerification
         ? t('Verify your phone number to open this saved order.', 'Emeza nimero ya telefoni kugira ngo ufungure iyi komande yabitswe.')
         : checkoutError(statusError, locale)}</Text>}
+
+      {!directOrderId && mode === 'connected' && checkoutAllowed && api.requestOrderAccess && api.verifyOrderAccess && (
+        <Button label={needsPhoneVerification
+          ? t('Verify this order by phone', 'Emeza iyi komande ukoresheje telefoni')
+          : t('Find an order from another device', 'Shaka komande yakozwe ku kindi gikoresho')}
+          variant={needsPhoneVerification && !ongoingCreate ? 'primary' : 'secondary'}
+          onPress={() => router.push({
+            pathname: '/order-recovery',
+            params: { from: 'orders', ...(needsPhoneVerification && savedOrderId ? { orderCode: displayOrderId(savedOrderId).slice(1) } : {}) },
+          })} />
+      )}
+
       {orderId && !showDelayedPayment && <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')} onPress={() => { void refresh(); }} busy={loading} variant="secondary" />}
 
       {!directOrderId && journal && journal.orderIds.length > 1 && (
         <Card>
-          <Text variant="heading">{mode === 'demo' ? t('Recent demo orders', 'Komande z’igerageza ziheruka') : t('Recent orders', 'Komande ziheruka')}</Text>
+          <Text variant="heading" accessibilityRole="header">{mode === 'demo' ? t('Recent demo orders', 'Komande z’igerageza ziheruka') : t('Recent orders', 'Komande ziheruka')}</Text>
           <View style={styles.history}>
             {journal.orderIds.map((id) => (
               <Pressable
@@ -438,20 +440,19 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 
 const styles = StyleSheet.create({
   intro: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  titleGroup: { gap: 5, flexShrink: 1 },
   settings: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.6 },
-  empty: { alignItems: 'center', gap: 16, paddingVertical: 24 },
-  emptyIcon: { width: 54, height: 54, borderRadius: 16, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
-  statusCard: { backgroundColor: colors.plum, borderRadius: 16, padding: 18, gap: 9 },
-  statusHeader: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 },
+  empty: { gap: 12 },
+  emptyHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusCard: { backgroundColor: colors.plum, borderRadius: 16, padding: 16, gap: 6 },
+  orderMeta: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 },
   statusDivider: { backgroundColor: colors.muted, height: 1, marginTop: 4 },
   pickupTime: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 4 },
-  shrink: { flexShrink: 1 },
+  shrink: { flexShrink: 1, minWidth: 0 },
   pickupCode: { alignItems: 'center', backgroundColor: colors.mint, borderColor: colors.green },
-  code: { fontSize: 39, lineHeight: 46, letterSpacing: 6, fontWeight: '900', textAlign: 'center' },
+  code: { maxWidth: '100%', fontSize: 32, lineHeight: 40, letterSpacing: 2, fontWeight: '900', textAlign: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
-  amount: { flexShrink: 1 },
+  amount: { flexShrink: 1, maxWidth: '100%', fontWeight: '700' },
   orderLink: { minHeight: 48, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   demoTools: { backgroundColor: colors.paper },
   history: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
