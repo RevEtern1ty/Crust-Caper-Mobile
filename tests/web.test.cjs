@@ -636,7 +636,14 @@ test('offline demo keeps the same amount through cart, quote, payment and the pe
     assert.equal(ledger.orders.length, 1);
     assert.equal(ledger.orders[0].attempts.length, 1);
     assert.equal(ledger.orders[0].order.total, 19400);
-    assert.deepEqual(ledger.orders[0].order.lines, [{ sku: 'double-smash', modifierIds: ['extra-cheese'], quantity: 2, unitPrice: 9700 }]);
+    const purchase = ledger.orders[0];
+    assert.equal(purchase.order.lines.length, 1);
+    const [{ soldItem, ...cartLine }] = purchase.order.lines;
+    assert.deepEqual(cartLine, { sku: 'double-smash', modifierIds: ['extra-cheese'], quantity: 2, unitPrice: 9700 });
+    const quoted = ledger.quotes.find(quote => quote.id === purchase.quoteId);
+    assert.deepEqual(soldItem, quoted.lines[0].soldItem);
+    assert.deepEqual(soldItem.ingredients.map(item => item.en), ['Toasted bun', 'Beef', 'Cheese', 'Pickled cucumber', 'House sauce']);
+    assert.deepEqual(soldItem.modifiers.map(({ id, price }) => ({ id, price })), [{ id: 'extra-cheese', price: 500 }]);
     // An uncached image or font can fail offline, but ordering must not need a network request.
     const optionalAssetUrls = new Set(failedRequests.filter(request =>
       new URL(request.url()).origin === base

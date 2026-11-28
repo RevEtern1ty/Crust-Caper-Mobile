@@ -55,10 +55,10 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
         {!product.available && <Text tone="red">{copy(locale, 'Currently unavailable', 'Ntikiboneka ubu')}</Text>}
       </View>
       <Card>
-        <Text variant="label">{copy(locale, 'Ingredients', 'Ibigize ifunguro')}</Text>
+        <Text variant="label">{copy(locale, 'Base recipe ingredients', 'Ibigize ifunguro ry’ibanze')}</Text>
         <Text>{product.ingredients.length ? product.ingredients.map(item => item[locale]).join(', ')
           : copy(locale, 'Ingredient details are unavailable.', 'Ibigize iri funguro ntibiraboneka.')}</Text>
-        <Text variant="label">{copy(locale, 'Allergens', 'Ibitera ubwivumbure bw’umubiri')}</Text>
+        <Text variant="label">{copy(locale, 'Base recipe allergens', 'Ibitera ubwivumbure mu ifunguro ry’ibanze')}</Text>
         <Text>{product.allergens.length ? product.allergens.map(item => item[locale]).join(', ')
           : mode === 'demo'
             ? copy(locale, 'None listed in the demo recipe.', 'Nta byanditswe mu ifunguro ry’igerageza.')

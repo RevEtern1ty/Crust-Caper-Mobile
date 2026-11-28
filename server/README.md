@@ -14,6 +14,8 @@ cd server
 
 Use `gradlew.bat` on Windows. The local stack uses a loopback-only PostgreSQL database and synthetic restaurant data. Set `CRUSTCAPER_BUILD_PROFILE=local` and `CRUSTCAPER_API_BASE_URL=http://127.0.0.1:18080/api/v1`, then run the connected app from the repository root.
 
+The local Kigali catalog includes the bilingual demo recipes for eight items. The soft drink has no supplied ingredient list. On startup the local profile backfills matching, unedited products from the original local-1 seed. A catalog with recorded recipe approvals or a different version keeps its recipes. Existing orders retain the facts recorded at checkout.
+
 For an existing PostgreSQL 17 installation, create a dedicated empty local test database and give its user permission to apply the CrustCaper migrations. Set `CRUSTCAPER_LOCAL_DB_MODE=existing` and provide `CRUSTCAPER_DB_URL`, `CRUSTCAPER_DB_USER` and `CRUSTCAPER_DB_PASSWORD` in the launching shell. Use a URL of the form `jdbc:postgresql://127.0.0.1:55438/crustcaper_dev` with your database port and name. Run the same `npm run start:local-stack` command, or `Start_Local_Stack.cmd` in the Windows archive. The launcher starts only the API and customer app in this mode. PostgreSQL continues running when the launcher exits.
 
 ```sh

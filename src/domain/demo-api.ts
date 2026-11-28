@@ -1,17 +1,19 @@
 import { createDemoMenu } from './demo-menu'
 import { MAX_CART_LINES } from './cart'
 import { ApiError } from './types'
+import { orderLine } from './order-line-schema'
 import type {
   CartLine,
   DemoApi,
   DemoKitchenStatus,
+  Localized,
   Menu,
   Order,
+  OrderLine,
   PaymentAttempt,
   PickupSlot,
   Quote,
   QuoteChange,
-  ReorderResult,
   Storage,
 } from './types'
 
@@ -61,7 +63,7 @@ function orderRecord(data: DemoData, id: string): SavedOrder {
   return record
 }
 
-function canonicalLines(lines: CartLine[], menu: Menu): ReorderResult {
+function canonicalLines(lines: CartLine[], menu: Menu) {
   const changes: QuoteChange[] = []
   const currentLines = []
   for (const line of lines) {
@@ -76,9 +78,22 @@ function canonicalLines(lines: CartLine[], menu: Menu): ReorderResult {
     if (unitPrice !== line.unitPrice) {
       changes.push({ kind: 'price', sku: line.sku, previousPrice: line.unitPrice, currentPrice: unitPrice })
     }
-    currentLines.push({ ...line, modifierIds: modifiers.map(({ id }) => id), unitPrice })
+    currentLines.push({
+      sku: line.sku, quantity: line.quantity, modifierIds: modifiers.map(({ id }) => id), unitPrice,
+      soldItem: { catalogVersion: menu.version, name: product.name, ingredients: product.ingredients,
+        allergens: product.allergens, modifiers },
+    })
   }
   return { lines: currentLines, changes }
+}
+
+function recipeFacts(item: OrderLine['soldItem']) {
+  if (!item) return null
+  const labels = ({ en, rw }: Localized) => [en, rw]
+  return JSON.stringify([
+    labels(item.name), item.ingredients.map(labels), item.allergens.map(labels),
+    item.modifiers.map(({ id, name, price }) => [id, labels(name), price]),
+  ])
 }
 
 function validQuoteLine(line: CartLine): boolean {
@@ -93,6 +108,10 @@ function validQuoteLine(line: CartLine): boolean {
     && Array.isArray(line.modifierIds)
     && line.modifierIds.every((id) => typeof id === 'string')
     && new Set(line.modifierIds).size === line.modifierIds.length
+}
+
+function validSavedLine(line: OrderLine): boolean {
+  return validQuoteLine(line) && (line.soldItem === undefined || orderLine.safeParse(line).success)
 }
 
 function validKey(key: string): boolean {
@@ -123,7 +142,7 @@ function validSavedQuote(quote: SavedQuote): boolean {
     && typeof quote.storeId === 'string'
     && typeof quote.slotId === 'string'
     && validTimestamp(quote.expiresAt)
-    && Array.isArray(quote.lines) && quote.lines.every(validQuoteLine)
+    && Array.isArray(quote.lines) && quote.lines.every(validSavedLine)
     && Array.isArray(quote.changes)
     && validAmounts(quote.lines, quote.total, quote.tax) && quote.subtotal === quote.total - quote.tax
     && quote.currency === 'RWF'
@@ -148,7 +167,7 @@ function validSavedOrder(record: SavedOrder): boolean {
     && typeof order.slotId === 'string'
     && ['awaiting_payment', 'accepted', 'preparing', 'ready', 'collected', 'cancelled'].includes(order.status)
     && ['unpaid', 'processing', 'paid', 'declined', 'refund_pending', 'refunded'].includes(order.paymentStatus)
-    && Array.isArray(order.lines) && order.lines.every(validQuoteLine)
+    && Array.isArray(order.lines) && order.lines.every(validSavedLine)
     && validAmounts(order.lines, order.total, order.tax)
     && order.currency === 'RWF'
     && (order.pickupCode === null || typeof order.pickupCode === 'string')
@@ -291,9 +310,11 @@ export function createDemoApi({
         const availableMenu = currentMenu(menu(timestamp), data, timestamp)
         const slot = findAvailableSlot(availableMenu, quote.slotId)
         if (!slot) throw new ApiError('slot_unavailable')
+        const current = canonicalLines(quote.lines, availableMenu)
         if (Date.parse(quote.pickupStartsAt) !== Date.parse(slot.startsAt)
           || Date.parse(quote.pickupEndsAt) !== Date.parse(slot.endsAt)
-          || !quote.lines.length || canonicalLines(quote.lines, availableMenu).changes.length) {
+          || !quote.lines.length || current.changes.length
+          || quote.lines.some((line, index) => recipeFacts(line.soldItem) !== recipeFacts(current.lines[index]?.soldItem))) {
           throw new ApiError('quote_changed')
         }
         const order: Order = {
@@ -359,7 +380,8 @@ export function createDemoApi({
     reorder(orderId) {
       return withData(false, (data, timestamp) => {
         const { order } = orderRecord(data, orderId)
-        return canonicalLines(order.lines, menu(timestamp))
+        const { lines, changes } = canonicalLines(order.lines, menu(timestamp))
+        return { lines: lines.map(({ sku, quantity, modifierIds, unitPrice }) => ({ sku, quantity, modifierIds, unitPrice })), changes }
       })
     },
 

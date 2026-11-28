@@ -1,12 +1,8 @@
 import { z } from 'zod';
-import { MAX_SHARED_QUANTITY } from '../domain/cart';
+import { amount, cartLine, identifier, localized, modifier, orderLine } from '../domain/order-line-schema';
 
-const identifier = z.string().min(1).max(128);
 const timestamp = z.iso.datetime({ offset: true });
-const amount = z.int().min(0);
-const localized = z.object({ en: z.string(), rw: z.string() });
 const link = z.string().max(2048).nullish().transform(value => value ?? undefined);
-const modifier = z.object({ id: identifier, name: localized, price: amount });
 const slot = z.object({ id: identifier, startsAt: timestamp, endsAt: timestamp, available: z.boolean() })
   .refine(value => Date.parse(value.startsAt) < Date.parse(value.endsAt));
 
@@ -40,27 +36,6 @@ export const menuResponse = z.object({
   orderingUnavailable: z.literal(true).optional(),
 });
 
-const cartLine = z.object({
-  sku: identifier,
-  modifierIds: z.array(identifier),
-  quantity: z.int().min(1).max(MAX_SHARED_QUANTITY),
-  unitPrice: amount,
-});
-const orderLine = cartLine.extend({
-  soldItem: z.object({
-    catalogVersion: identifier,
-    name: localized,
-    ingredients: z.array(localized),
-    allergens: z.array(localized),
-    modifiers: z.array(modifier),
-  }).optional(),
-}).refine(({ soldItem, modifierIds }) => {
-  if (!soldItem) return true;
-  const selected = soldItem.modifiers;
-  return selected.length === modifierIds.length
-    && new Set(selected.map(({ id }) => id)).size === selected.length
-    && selected.every(({ id }) => modifierIds.includes(id));
-}, { path: ['soldItem', 'modifiers'] });
 const change = z.object({
   kind: z.enum(['price', 'unavailable', 'slot']),
   sku: identifier.nullish().transform(value => value ?? undefined),

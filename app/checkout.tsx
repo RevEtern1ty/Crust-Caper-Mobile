@@ -1,3 +1,4 @@
+import { PurchasedRecipe } from '../src/checkout/purchased-recipe';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, type Text as NativeText, TextInput, View } from 'react-native';
@@ -467,12 +468,7 @@ export default function CheckoutScreen() {
               <View style={styles.shrink}>
                 <Text>{line.quantity} × {name}</Text>
                 {!!options && <Text variant="small" tone="muted">{options}</Text>}
-                {!!soldItem?.ingredients.length && <Text variant="small" tone="muted">
-                  {t('Base recipe ingredients', 'Ibigize ifunguro ry’ibanze')} · {soldItem.ingredients.map(item => item[locale]).join(', ')}
-                </Text>}
-                {!!soldItem?.allergens.length && <Text variant="small" tone="muted">
-                  {t('Base recipe allergens', 'Ibitera ubwivumbure mu ifunguro ry’ibanze')} · {soldItem.allergens.map(item => item[locale]).join(', ')}
-                </Text>}
+                {quote && <PurchasedRecipe locale={locale} soldItem={soldItem} />}
                 {previous && previous.unitPrice !== line.unitPrice && <Text variant="small" tone="red">
                   {t('Price per item', 'Igiciro kuri kimwe')} · {money(previous.unitPrice)} → {money(line.unitPrice)}
                 </Text>}

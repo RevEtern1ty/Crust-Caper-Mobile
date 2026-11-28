@@ -1,3 +1,4 @@
+import { PurchasedRecipe } from './purchased-recipe';
 import { Link, router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -322,6 +323,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
                   <View style={styles.shrink}>
                     <Text>{line.quantity} × {name}</Text>
                     {!!options && <Text variant="small" tone="muted">{options}</Text>}
+                    <PurchasedRecipe locale={locale} soldItem={line.soldItem} />
                   </View>
                   <Text style={styles.amount}>{money(line.quantity * line.unitPrice)}</Text>
                 </View>
