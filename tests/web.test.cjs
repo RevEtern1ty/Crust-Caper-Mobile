@@ -521,62 +521,128 @@ test('checkout amounts fit the narrow Kinyarwanda screen at 200% text size', asy
   await shown(page, 'Amagenamiterere');
   await page.goto(base + '/checkout');
   await shown(page, 'Igiteranyo cy’agateganyo');
-  await doubleVisibleText(page);
   const amounts = page.getByText('9,700 RWF', { exact: true }).filter({ visible: true });
   assert.equal(await amounts.count(), 2);
-  const allFit = await amounts.evaluateAll(elements => elements.every(element => {
+  const normalSizes = await amounts.evaluateAll(elements => elements.map(element => parseFloat(getComputedStyle(element).fontSize)));
+  await doubleVisibleText(page);
+  const allFit = await amounts.evaluateAll((elements, before) => elements.every((element, index) => {
     const text = document.createRange();
     text.selectNodeContents(element);
     const { left, right } = text.getBoundingClientRect();
-    return parseFloat(getComputedStyle(element).fontSize) >= 32
+    return Math.abs(parseFloat(getComputedStyle(element).fontSize) - before[index] * 2) < 0.1
       && left >= 0 && right <= document.documentElement.clientWidth;
-  }));
+  }), normalSizes);
   assert.equal(allFit, true);
   assert.deepEqual(errors, []);
 });
 
-test('menu controls and complete tab labels fit at 200% in both languages', async t => {
-  for (const locale of ['en', 'rw']) {
+// Range geometry catches clipped glyphs and mid-word wraps even when the accessible name is intact.
+function measureSingleWord(element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const text = range.getBoundingClientRect();
+  let left = 0, right = innerWidth, top = 0, bottom = innerHeight;
+  for (let parent = element; parent; parent = parent.parentElement) {
+    const rect = parent.getBoundingClientRect();
+    const style = getComputedStyle(parent);
+    if (style.overflowX !== 'visible' || parent.getAttribute('role') === 'tab') {
+      left = Math.max(left, rect.left);
+      right = Math.min(right, rect.right);
+    }
+    if (style.overflowY !== 'visible' || parent.getAttribute('role') === 'tab') {
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+  }
+  const fragments = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+  return {
+    fontSize: parseFloat(getComputedStyle(element).fontSize),
+    bounds: text.toJSON(),
+    complete: fragments.length > 0 && fragments.every(rect => Math.abs(rect.bottom - text.bottom) <= 1)
+      && text.left >= left - 1 && text.right <= right + 1 && text.top >= top - 1 && text.bottom <= bottom + 1,
+  };
+}
+
+async function checkTabLayout(page, names, tabs, words, language, scale, normalSizes) {
+  assert.equal(await page.getByRole('tab').count(), names.length);
+  const measured = await Promise.all(words.map(word => word.evaluate(measureSingleWord)));
+  for (const [index, word] of measured.entries()) {
+    assert.ok(word.complete, `${['CrustCaper', 'screen heading', ...names][index]} must be fully readable on one line`);
+    assert.ok(Math.abs(word.fontSize - normalSizes[index] * scale) < 0.1, 'Text must scale from its normal size');
+  }
+  const brand = measured[0].bounds;
+  const toggle = await language.boundingBox();
+  assert.ok(toggle && await isInViewport(language) && (brand.right <= toggle.x + 1 || brand.bottom <= toggle.y + 1
+    || brand.left >= toggle.x + toggle.width - 1 || brand.top >= toggle.y + toggle.height - 1),
+  'The complete brand and language switch must be visible without overlap');
+
+  const boxes = await Promise.all(tabs.map(tab => tab.boundingBox()));
+  for (const [index, box] of boxes.entries()) {
+    assert.ok(box && box.width >= 48 && box.height >= 48 && await isInViewport(tabs[index]), `${names[index]} must be a visible touch target`);
+    for (const [previous, other] of boxes.slice(0, index).entries()) {
+      const horizontalOverlap = Math.min(box.x + box.width, other.x + other.width) - Math.max(box.x, other.x);
+      const verticalOverlap = Math.min(box.y + box.height, other.y + other.height) - Math.max(box.y, other.y);
+      assert.ok(horizontalOverlap <= 1 || verticalOverlap <= 1, 'Tab targets must not overlap');
+      if (scale === 1 || verticalOverlap > 1) {
+        assert.ok(Math.abs(box.y - other.y) <= 1 && Math.abs(box.height - other.height) <= 1
+          && Math.abs(measured[index + 2].bounds.bottom - measured[previous + 2].bounds.bottom) <= 1,
+        'Tabs in the same row must align');
+      }
+    }
+  }
+}
+
+for (const [locale, names] of Object.entries({ en: ['Menu', 'Orders', 'Pickup'], rw: ['Ifunguro', 'Komande', 'Kwakira'] })) {
+  test(`tab pages fit at normal and doubled text size in ${locale}`, async t => {
     const { page, errors } = await newPage(await newContext(t, 320, 568));
     if (locale === 'rw') {
       await page.goto(base + '/settings');
       await button(page, 'Kinyarwanda').click();
       await shown(page, 'Amagenamiterere');
     }
-    const names = locale === 'rw' ? ['Ifunguro', 'Komande', 'Kwakira'] : ['Menu', 'Orders', 'Pickup'];
-    const languageName = locale === 'rw' ? 'Guhitamo ururimi' : 'Language settings';
+    const language = button(page, locale === 'rw' ? 'Guhitamo ururimi' : 'Language settings');
     for (const width of [320, 390, 430]) {
       await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-      await page.goto(base);
-      await shown(page, 'Double Smash');
-      await doubleVisibleText(page);
-      if (locale === 'rw' && width === 320) {
-        await page.addStyleTag({ content: '[role="tab"] * { letter-spacing: 0.12em }' });
+      for (const [index, name] of names.entries()) {
+        await page.goto(base);
+        await shown(page, 'Double Smash');
+        const tab = page.getByRole('tab', { name, exact: true });
+        if (index > 0) await tab.click();
+        const heading = page.getByRole('heading', { name, exact: true });
+        await heading.waitFor();
+        assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        const feature = button(page, /^Double Smash,/);
+        const primary = index === 0 ? feature.getByText('Double Smash', { exact: true })
+          : button(page, index === 1
+            ? (locale === 'rw' ? 'Reba ibiribwa' : 'Browse the menu')
+            : (locale === 'rw' ? 'Fungura komande' : 'Open orders'));
+        await primary.waitFor();
+        // Measure before assertions so each scale is reported even when the other layout fails.
+        const tabs = names.map(label => page.getByRole('tab', { name: label, exact: true }));
+        const brand = page.getByText('CrustCaper', { exact: true }).and(page.locator(':not([aria-hidden="true"] *)'));
+        const words = [brand, heading, ...tabs.map((item, i) => item.getByText(names[i], { exact: true }))];
+        const normalSizes = await Promise.all(words.map(word => word.evaluate(element => parseFloat(getComputedStyle(element).fontSize))));
+        for (const scale of [1, 2]) {
+          await t.test(`${name} ${width}px ${scale * 100}%`, async () => {
+            if (scale === 2) {
+              await doubleVisibleText(page);
+              if (width === 320 && locale === 'rw') {
+                await page.addStyleTag({ content: '[role="tab"] * { letter-spacing: 0.12em }' });
+              }
+            }
+            await capture(page, `${width}-${locale}-${['menu', 'orders', 'pickup'][index]}-${scale === 1 ? 'normal' : 'enlarged'}`);
+            await checkTabLayout(page, names, tabs, words, language, scale, normalSizes);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+            if (width === 320 && scale === 1) {
+              assert.ok(await isInViewport(primary), `${name}: first dish or primary action must be visible without scrolling`);
+            }
+          });
+        }
       }
-      const wordmark = page.getByText('CrustCaper', { exact: true });
-      assert.equal(await wordmark.evaluate(element => getComputedStyle(element).fontSize), '42px');
-      const wordmarkBox = await wordmark.boundingBox();
-      const languageBox = await button(page, languageName).boundingBox();
-      assert.ok(wordmarkBox && languageBox && wordmarkBox.x + wordmarkBox.width <= languageBox.x);
-      for (const name of names) {
-        const label = page.getByRole('tab', { name, exact: true }).getByText(name, { exact: true });
-        const fits = await label.evaluate(element => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const text = range.getBoundingClientRect();
-          const tab = element.closest('[role=tab]').getBoundingClientRect();
-          return getComputedStyle(element).fontSize === '24px' && element.scrollWidth <= element.clientWidth
-            && text.left >= tab.left - 1 && text.right <= tab.right + 1
-            && text.top >= tab.top - 1 && text.bottom <= Math.min(tab.bottom, innerHeight) + 1;
-        });
-        assert.ok(fits, name + ' at ' + width);
-      }
-      if (width === 320 && locale === 'rw') await capture(page, '320-rw-menu-enlarged');
     }
     assert.deepEqual(errors, []);
-  }
-});
-
+  });
+}
 
 test('an expired quote keeps the selected future pickup window and requires a new review', async t => {
   const { page, errors } = await newPage(await newContext(t, 320, 568), 'installed');
