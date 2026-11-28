@@ -1,7 +1,7 @@
-import { Header } from '@react-navigation/elements';
+import { Header, HeaderBackButton } from '@react-navigation/elements';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckoutProvider } from '../src/checkout/context';
@@ -13,8 +13,14 @@ import { copy } from '../src/ui/format';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
+function rwWebBack({ canGoBack, ...props }: ComponentProps<typeof HeaderBackButton> & { canGoBack?: boolean }) {
+  if (!canGoBack) return null;
+  return <HeaderBackButton {...props} accessibilityLabel={props.label ? 'Subira · ' + props.label : 'Subira'} />;
+}
+
 function Routes() {
   const { hydrated, locale, mode, setLocale, webCheckout } = useShop();
+  const headerLeft = Platform.OS === 'web' && locale === 'rw' ? rwWebBack : undefined;
   const privacyTitle = copy(locale, 'Order privacy', 'Amakuru bwite ya komande');
   useEffect(() => {
     if (!webCheckout || !hydrated || typeof window === 'undefined') return;
@@ -46,6 +52,7 @@ function Routes() {
       headerShadowVisible: false,
       headerTitleStyle: { fontWeight: '800' },
       headerBackButtonDisplayMode: 'minimal',
+      headerLeft,
     }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: copy(locale, 'Menu', 'Ifunguro') }} />
       <Stack.Screen name="product/[sku]" options={{ title: copy(locale, 'Menu item', 'Ifunguro') }} />
@@ -61,7 +68,7 @@ function Routes() {
         title: privacyTitle,
         // Let the browser shrink the title row even before the navigator observes the new width.
         header: Platform.OS === 'web' ? ({ back, options }) => (
-          <Header back={back} title={privacyTitle}
+          <Header back={back} title={privacyTitle} headerLeft={headerLeft}
             headerBackButtonDisplayMode={options.headerBackButtonDisplayMode}
             headerShadowVisible={options.headerShadowVisible}
             headerStyle={options.headerStyle}

@@ -431,6 +431,28 @@ test('opening settings directly still provides a path back to the menu', async t
   await shown(page, 'Double Smash');
 });
 
+test('Kinyarwanda back links retain their destination and stack state', async t => {
+  const { page } = await newPage(await newContext(t, 320));
+  await page.goto(base + '/settings');
+  await button(page, 'Kinyarwanda').click();
+  const back = page.getByRole('link', { name: 'Subira · Ifunguro', exact: true });
+  assert.equal(await back.getAttribute('href'), '/');
+  await back.press('Enter');
+  await button(page, /^Double Smash,/).click();
+  const option = button(page, /Foromaje y’inyongera/);
+  await option.click();
+  await page.getByRole('button', { name: /Igitebo|Agatebo/i }).first().click();
+  const product = page.getByRole('link', { name: 'Subira · Double Smash', exact: true });
+  assert.equal(await product.getAttribute('href'), '/product/double-smash');
+  await product.press('Enter');
+  await option.waitFor();
+  assert.equal(await option.getAttribute('aria-pressed'), 'true');
+  await page.goto(base + '/privacy');
+  assert.equal(await back.getAttribute('href'), '/');
+  await back.click();
+  await shown(page, 'Double Smash');
+});
+
 test('checkout displays review above the fold before enabling confirmation on a short screen', async t => {
   const { page, errors } = await newPage(await newContext(t, 320, 640));
   await fillCart(page);
@@ -513,32 +535,43 @@ test('checkout amounts fit the narrow Kinyarwanda screen at 200% text size', asy
   assert.deepEqual(errors, []);
 });
 
-test('menu header controls and tab labels remain usable at 200% text size', async t => {
-  const { page, errors } = await newPage(await newContext(t, 320, 568));
-  await page.goto(base + '/settings');
-  await button(page, 'Kinyarwanda').click();
-  await shown(page, 'Amagenamiterere');
-  await page.goto(base);
-  await shown(page, 'Ifunguro');
-  await doubleVisibleText(page);
-  const wordmark = page.getByText('CrustCaper', { exact: true });
-  assert.equal(await wordmark.evaluate(element => getComputedStyle(element).fontSize), '42px');
-  const wordmarkBox = await wordmark.boundingBox();
-  const languageBox = await button(page, 'Guhitamo ururimi').boundingBox();
-  assert.ok(wordmarkBox && languageBox && wordmarkBox.x + wordmarkBox.width <= languageBox.x);
-  for (const name of ['Ifunguro', 'Komande', 'Kwakira']) {
-    const label = page.getByRole('tab', { name, exact: true }).getByText(name, { exact: true });
-    const fits = await label.evaluate(element => {
-      const text = document.createRange();
-      text.selectNodeContents(element);
-      const tabBottom = element.closest('[role=tab]').getBoundingClientRect().bottom;
-      const limit = Math.min(tabBottom, document.documentElement.clientHeight);
-      return getComputedStyle(element).fontSize === '24px' && text.getBoundingClientRect().bottom <= limit + 1;
-    });
-    assert.ok(fits, name);
+test('menu controls and complete tab labels fit at 200% in both languages', async t => {
+  for (const locale of ['en', 'rw']) {
+    const { page, errors } = await newPage(await newContext(t, 320, 568));
+    if (locale === 'rw') {
+      await page.goto(base + '/settings');
+      await button(page, 'Kinyarwanda').click();
+      await shown(page, 'Amagenamiterere');
+    }
+    const names = locale === 'rw' ? ['Ifunguro', 'Komande', 'Kwakira'] : ['Menu', 'Orders', 'Pickup'];
+    const languageName = locale === 'rw' ? 'Guhitamo ururimi' : 'Language settings';
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      await page.goto(base);
+      await shown(page, 'Double Smash');
+      await doubleVisibleText(page);
+      const wordmark = page.getByText('CrustCaper', { exact: true });
+      assert.equal(await wordmark.evaluate(element => getComputedStyle(element).fontSize), '42px');
+      const wordmarkBox = await wordmark.boundingBox();
+      const languageBox = await button(page, languageName).boundingBox();
+      assert.ok(wordmarkBox && languageBox && wordmarkBox.x + wordmarkBox.width <= languageBox.x);
+      for (const name of names) {
+        const label = page.getByRole('tab', { name, exact: true }).getByText(name, { exact: true });
+        const fits = await label.evaluate(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const text = range.getBoundingClientRect();
+          const tab = element.closest('[role=tab]').getBoundingClientRect();
+          return getComputedStyle(element).fontSize === '24px' && element.scrollWidth <= element.clientWidth
+            && text.left >= tab.left - 1 && text.right <= tab.right + 1
+            && text.top >= tab.top - 1 && text.bottom <= Math.min(tab.bottom, innerHeight) + 1;
+        });
+        assert.ok(fits, name + ' at ' + width);
+      }
+      if (width === 320 && locale === 'rw') await capture(page, '320-rw-menu-enlarged');
+    }
+    assert.deepEqual(errors, []);
   }
-  await capture(page, '320-rw-menu-enlarged');
-  assert.deepEqual(errors, []);
 });
 
 
