@@ -10,11 +10,11 @@ import { colors, Icon, Text } from '../../src/ui/core';
 import { copy } from '../../src/ui/format';
 
 function BrandHeader() {
-  const { top } = useSafeAreaInsets();
+  const { top, left, right } = useSafeAreaInsets();
   const { locale } = useShop();
   const router = useRouter();
   return (
-    <View style={[styles.header, { paddingTop: top + 2 }]}>
+    <View style={[styles.header, { paddingTop: top + 2, paddingLeft: 12 + left, paddingRight: 12 + right }]}>
       <View style={styles.brand} accessible accessibilityLabel="CrustCaper">
         <Image source={require('../../assets/brand-mark.png')} style={styles.mark} accessible={false} />
         <Text variant="heading" tone="cream" style={styles.wordmark}>CrustCaper</Text>
@@ -91,7 +91,7 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: colors.plum, paddingHorizontal: 12, paddingBottom: 2, columnGap: 6,
+    backgroundColor: colors.plum, paddingBottom: 2, columnGap: 6,
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', minHeight: 44 },
