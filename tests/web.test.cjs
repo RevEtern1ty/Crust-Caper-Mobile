@@ -431,6 +431,30 @@ test('pickup time can be selected with arrow keys without adding tab stops', asy
   assert.deepEqual(errors, []);
 });
 
+test('the first digit after a phone validation error reaches the field on a short screen', async t => {
+  const { page } = await newPage(await newContext(t, 320, 568));
+  await fillCart(page);
+  await button(page, 'Choose pickup time').click();
+  await page.getByRole('radio').first().press('Space');
+  await button(page, 'Review order').press('Enter');
+  await shown(page, 'Enter the demo phone number shown here.');
+  // The browser scrolls to the invalid field after React has assigned focus.
+  await page.evaluate(() => new Promise(resolve => {
+    let timer;
+    function scrolled() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        document.removeEventListener('scroll', scrolled, true);
+        resolve();
+      }, 150);
+    }
+    document.addEventListener('scroll', scrolled, true);
+    scrolled();
+  }));
+  await page.keyboard.type('3');
+  assert.equal(await page.getByLabel('Demo phone number').inputValue(), '3');
+});
+
 test('checkout amounts fit the narrow Kinyarwanda screen at 200% text size', async t => {
   const { page, errors } = await newPage(await newContext(t, 320, 568));
   await button(page, /^Double Smash,/).click();

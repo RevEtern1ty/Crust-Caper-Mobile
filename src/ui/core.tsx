@@ -86,7 +86,7 @@ export function Screen({ children, bottom, onRefresh, refreshing, safeBottom = f
         style={styles.scroll}
         contentContainerStyle={[styles.content, !bottom && { paddingBottom: 24 + extraBottom }]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
       >
         {children}
