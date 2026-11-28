@@ -17,11 +17,7 @@ signature=$(pkgutil --check-signature "${packages[0]}")
 printf '%s\n' "$signature"
 grep -Eq 'Apple (Root CA|Root Certificate Authority)' <<< "$signature"
 grep -Fq 'Software Update' <<< "$signature" || grep -Fq 'Software Signing' <<< "$signature"
-# Xcode manages simulator runtimes. A legacy distribution package is not an OS installer.
-if xcodebuild -importPlatform "$image"; then
-  exit 0
-fi
-
+# iOS 15.2 ships as a signed installer package containing a .simruntime bundle.
 expanded="$scratch/expanded"
 pkgutil --expand-full "${packages[0]}" "$expanded"
 bundle=$(python3 - "$expanded" <<'PYTHON'
@@ -34,14 +30,17 @@ root = Path(sys.argv[1])
 matches = []
 for parent, names, _ in os.walk(root):
     directory = Path(parent)
-    if len(directory.relative_to(root).parts) > 6:
+    if len(directory.relative_to(root).parts) > 12:
         names.clear()
         continue
     if directory.name == "Payload" or directory.suffix == ".simruntime":
         info = directory / "Contents" / "Info.plist"
         if info.is_file():
             with info.open("rb") as stream:
-                if plistlib.load(stream).get("CFBundleIdentifier") == "com.apple.CoreSimulator.SimRuntime.iOS-15-2":
+                identifier = plistlib.load(stream).get("CFBundleIdentifier", "")
+                if directory.suffix == ".simruntime" or identifier.startswith("com.apple.CoreSimulator.SimRuntime."):
+                    print("Signed runtime candidate:", directory.name, identifier, file=sys.stderr)
+                if identifier == "com.apple.CoreSimulator.SimRuntime.iOS-15-2":
                     matches.append(directory)
                     names.clear()
 if len(matches) != 1:
@@ -54,7 +53,7 @@ target="$runtime_dir/iOS 15.2.simruntime"
 [[ ! -e "$target" && ! -L "$target" ]]
 sudo mkdir -p "$runtime_dir"
 # Register the unchanged Apple payload in CoreSimulator's legacy runtime location.
-sudo ditto "$bundle" "$target"
+sudo mv "$bundle" "$target"
 xcrun simctl list runtimes --json | python3 -c '
 import json, sys
 for runtime in json.load(sys.stdin)["runtimes"]:
