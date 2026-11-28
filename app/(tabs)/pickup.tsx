@@ -55,9 +55,11 @@ export default function PickupScreen() {
               busy={refreshing} onPress={() => { void refreshMenu(); }} />
           </>
         )}
-        {directionsUrl ? <Button label={copy(locale, 'Get directions', 'Reba inzira')} onPress={() => { void open('directions', directionsUrl); }}
-          variant={availabilityUnconfirmed ? 'secondary' : 'primary'} />
-          : <Text variant="small" tone="muted">{copy(locale, 'Pickup address will be published before the pilot.', 'Aderesi yo kwakiriraho izatangazwa mbere y’igerageza.')}</Text>}
+        {directionsUrl && <Button label={copy(locale, 'Get directions', 'Reba inzira')} onPress={() => { void open('directions', directionsUrl); }}
+          variant={availabilityUnconfirmed ? 'secondary' : 'primary'} />}
+        {!directionsUrl && (mode === 'connected' || !store) && (
+          <Text variant="small" tone="muted">{copy(locale, 'Pickup address will be published before the pilot.', 'Aderesi yo kwakiriraho izatangazwa mbere y’igerageza.')}</Text>
+        )}
         {linkErrors.directions && <Text tone="red" accessibilityRole="alert">{copy(locale, 'Could not open the directions.', 'Inzira ntiyafungutse.')}</Text>}
       </Card>
       <Card>
