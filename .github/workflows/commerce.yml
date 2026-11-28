@@ -27,15 +27,16 @@ jobs:
         with:
           node-version-file: source/.nvmrc
           package-manager-cache: false
-      - name: Enable containerd images on the disposable Ubuntu runner
+      - name: Install Docker 29.3.1 with containerd on the disposable runner
+        uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6
+        with:
+          version: v29.3.1
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - name: Verify platform-specific Docker API
         run: |
-          set -eu
-          file=/etc/docker/daemon.json
-          if sudo test -f "$file"; then sudo cat "$file" > "$RUNNER_TEMP/daemon.original.json"; else echo '{}' > "$RUNNER_TEMP/daemon.original.json"; fi
-          jq '.features["containerd-snapshotter"] = true' "$RUNNER_TEMP/daemon.original.json" | sudo tee "$file" >/dev/null
-          sudo systemctl restart docker
-          docker info -f '{{json .DriverStatus}}'
           docker version
+          docker info -f '{{json .DriverStatus}}'
+          docker image inspect --help | grep -- --platform
       - name: Build fresh API and catalog images and fetch pinned edge
         working-directory: source
         run: |
