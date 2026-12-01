@@ -384,6 +384,16 @@ test('Pickup keeps each ready code with its own order and hides it when verifica
   await tab('Pickup').tap();
   await shown(page, `Order ${second.number}`);
   await currentCodeMatches(second.code);
+  assert.equal(await page.getByRole('heading', { name: 'At the counter', exact: true }).count(), 0,
+    'A verified ready order should show its code without the empty-state directions');
+  await tab('Orders').tap();
+  await button(page, first.number).tap();
+  await currentCodeMatches(first.code);
+  await button(page, 'Pickup & help').tap();
+  await shown(page, `Order ${first.number}`);
+  await currentCodeMatches(first.code);
+  await button(page, second.number).tap();
+  await currentCodeMatches(second.code);
   await button(page, first.number).tap();
   await shown(page, `Order ${first.number}`);
   await currentCodeMatches(first.code);

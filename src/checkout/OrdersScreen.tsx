@@ -27,7 +27,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   const { api, mode, demoApi, checkoutAllowed, webCheckout, locale, menu, cart, hydrated, replaceCart } = useShop();
   const {
     journal, requestedOrderId, setRequestedOrderId, restoreFailed, retryRestore, resumeCheckout,
-    requestPendingOrderRecovery, finishExpiredHold, busy,
+    requestPendingOrderRecovery, finishExpiredHold, selectPickupOrder, busy,
   } = useCheckout();
   const guardNavigation = useRouteActionGuard();
   const latestId = journal?.orderIds[0] ?? null;
@@ -162,6 +162,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   }
 
   function openPickupHelp() {
+    if (savedOrderId) selectPickupOrder(savedOrderId);
     router.navigate('/(tabs)/pickup');
   }
 

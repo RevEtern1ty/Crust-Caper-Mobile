@@ -23,6 +23,8 @@ type Context = {
   journal: CheckoutJournal | null;
   requestedOrderId: string | null;
   setRequestedOrderId: (orderId: string | null) => void;
+  pickupOrderId: string | null;
+  selectPickupOrder: (orderId: string) => void;
   restoreFailed: boolean;
   busy: boolean;
   readCheckoutDetails: () => CheckoutDetails | null;
@@ -61,6 +63,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
   const uncertainPayments = useRef(new Map<string, UncertainPayment>());
   const [journal, setJournal] = useState<CheckoutJournal | null>(null);
   const [requestedOrderId, setRequestedOrderId] = useState<string | null>(null);
+  const [pickupSelection, setPickupSelection] = useState<{ orderId: string; latestId: string; sessionRevision: number } | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [endingGuestSession, setEndingGuestSession] = useState(false);
@@ -145,16 +148,29 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
     return observedAt - next.since;
   }, []);
 
+  const activeJournal = endingGuestSession ? null : journal;
+  const pickupOrderIds = guestSessionEndPending ? undefined : activeJournal?.orderIds;
+  const latestPickupOrderId = pickupOrderIds?.[0] ?? null;
+  const guestSessionRevision = controller.guestSessionRevision;
+  const pickupOrderId = pickupSelection?.sessionRevision === guestSessionRevision && pickupSelection.latestId === latestPickupOrderId
+    && pickupOrderIds?.includes(pickupSelection.orderId) ? pickupSelection.orderId : latestPickupOrderId;
+
   const value: Context = {
-    journal: endingGuestSession ? null : journal,
+    journal: activeJournal,
     requestedOrderId: endingGuestSession ? null : requestedOrderId,
     setRequestedOrderId,
+    pickupOrderId,
+    selectPickupOrder: (orderId) => {
+      if (latestPickupOrderId && pickupOrderIds?.includes(orderId)) {
+        setPickupSelection({ orderId, latestId: latestPickupOrderId, sessionRevision: guestSessionRevision });
+      }
+    },
     restoreFailed,
     busy,
     readCheckoutDetails,
     rememberCheckoutDetails,
     guestSessionEndPending,
-    guestSessionRevision: controller.guestSessionRevision,
+    guestSessionRevision,
     endGuestSession: guestSession ? () => run(async () => {
       checkoutDetails.current = null;
       setEndingGuestSession(true);

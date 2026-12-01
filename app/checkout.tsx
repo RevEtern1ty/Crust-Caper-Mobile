@@ -470,7 +470,7 @@ export default function CheckoutScreen() {
           <Text variant="label">{t('Email address', 'Aderesi ya imeyili')}</Text>
           <Text style={styles.shrink}>{email.trim()}</Text>
         </View>}
-        {!requiresCartEdit && <Button label={t('Edit pickup or contact', 'Hindura igihe cyangwa nimero')} variant="secondary"
+        {!requiresCartEdit && <Button label={t('Edit pickup or contact', 'Hindura igihe cyangwa amakuru yawe')} variant="secondary"
           disabled={controlsLocked} onPress={() => { setReview(null); setProblem(null); }} />}
       </Card>}
       <Card>

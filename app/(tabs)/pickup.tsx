@@ -14,20 +14,17 @@ type LinkAction = 'directions' | 'support';
 
 export default function PickupScreen() {
   const { locale, mode, menu, status, refreshing, refreshMenu, pickupNow } = useShop();
-  const { journal, guestSessionRevision, guestSessionEndPending, setRequestedOrderId } = useCheckout();
+  const { journal, guestSessionRevision, guestSessionEndPending, pickupOrderId: orderId,
+    selectPickupOrder, setRequestedOrderId } = useCheckout();
   const router = useRouter();
   const focused = useIsFocused();
   const [linkErrors, setLinkErrors] = useState({ directions: false, support: false });
-  const [selection, setSelection] = useState<{ latest: string; id: string; revision: number } | null>(null);
   const store = menu?.store;
   const next = useNextPickupSlot(status === 'ready' ? menu : null, pickupNow, refreshMenu);
   const directionsUrl = store?.directionsUrl;
   const supportUrl = store?.supportUrl;
   const availabilityUnconfirmed = status === 'stale' || status === 'unavailable';
   const orderIds = !guestSessionEndPending ? journal?.orderIds : undefined;
-  const latest = orderIds?.[0];
-  const orderId = selection?.revision === guestSessionRevision && selection.latest === latest && orderIds?.includes(selection.id)
-    ? selection.id : latest;
 
   function openOrders() {
     if (orderId) setRequestedOrderId(orderId);
@@ -48,9 +45,9 @@ export default function PickupScreen() {
     <Screen onRefresh={() => { void refreshMenu(); }} refreshing={refreshing}>
       <Text variant="title" accessibilityRole="header">{copy(locale, 'Pickup', 'Kwakira')}</Text>
       {focused && orderId && <PickupOrder key={`${guestSessionRevision}:${orderId}`} orderId={orderId} locale={locale} />}
-      {latest && orderIds && orderIds.length > 1 && (
-        <OrderSelection title={copy(locale, 'Choose an order', 'Hitamo komande')} orderIds={orderIds} selectedId={orderId ?? null}
-          onSelect={id => setSelection({ latest, id, revision: guestSessionRevision })} />
+      {orderIds && orderIds.length > 1 && (
+        <OrderSelection title={copy(locale, 'Choose an order', 'Hitamo komande')} orderIds={orderIds} selectedId={orderId}
+          onSelect={selectPickupOrder} />
       )}
       <Card style={styles.location}>
         <View style={styles.storeHeader}>
@@ -85,12 +82,17 @@ export default function PickupScreen() {
         )}
         {linkErrors.directions && <Text tone="red" accessibilityRole="alert">{copy(locale, 'Could not open the directions.', 'Inzira ntiyafungutse.')}</Text>}
       </Card>
-      <Card>
-        <Text variant="heading" accessibilityRole="header">{copy(locale, 'At the counter', 'Aho bakirira abakiriya')}</Text>
-        <Text>{copy(locale, 'Open Orders. When your order is ready, show the pickup code at the counter.', 'Fungura Komande. Komande yawe nimara gutegurwa, erekana kode yayo aho bakirira abakiriya.')}</Text>
-        <Button label={copy(locale, 'Open orders', 'Fungura komande')} onPress={openOrders}
-          variant={availabilityUnconfirmed || directionsUrl ? 'secondary' : 'primary'} />
-      </Card>
+      {orderId ? (
+        <Button label={copy(locale, 'Open orders', 'Fungura komande')} onPress={openOrders} variant="secondary" />
+      ) : (
+        <Card>
+          <Text variant="heading" accessibilityRole="header">{copy(locale, 'At the counter', 'Aho bakirira abakiriya')}</Text>
+          <Text>{copy(locale, 'Your pickup code appears here when your order is ready.',
+            'Kode yo gufata komande izagaragara hano komande yawe nimara gutegurwa.')}</Text>
+          <Button label={copy(locale, 'Open orders', 'Fungura komande')} onPress={openOrders}
+            variant={availabilityUnconfirmed || directionsUrl ? 'secondary' : 'primary'} />
+        </Card>
+      )}
       <Card>
         <Text variant="heading" accessibilityRole="header">{copy(locale, 'Order help', 'Ubufasha kuri komande')}</Text>
         {supportUrl ? <Button label={copy(locale, 'Contact support', 'Saba ubufasha')} onPress={() => { void open('support', supportUrl); }} variant="secondary" />
