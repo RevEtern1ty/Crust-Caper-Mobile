@@ -449,6 +449,9 @@ def checkout(args, evidence):
         device.matching_label(re.compile(r"Double Smash, .+"), "the Double Smash menu item")
         device.capture(evidence / "menu.png")
         device.tap_label(r"Double Smash, .+")
+        if not previous:
+            device.tap_label("Add one Double Smash", scroll="down")
+            device.wait_label("Add to cart · 18,400 RWF")
         device.tap_label(r"Add to cart · .+")
         device.tap_label(r"View cart · .+")
         device.tap_label("Choose pickup time")
@@ -509,9 +512,24 @@ def checkout(args, evidence):
         device.wait_label("Pickup code", scroll="down")
         code = device.matching_label(PICKUP_CODE, "the synthetic pickup code", scroll="down")
         device.wait_label(reference, scroll="up")
+        device.capture(evidence / "orders-ready.png")
+        device.tap_label("Pickup")
+        pickup_reference = "Order " + reference
+        device.wait_label(pickup_reference)
+        device.wait_label("Ready for pickup")
+        device.wait_label("Pickup code")
+        device.wait_label(code, timeout=12)
+        device.capture(evidence / "pickup-ready.png")
 
         print("Complete pickup and verify that the code disappears without a refresh", flush=True)
         api.change(order_id, "collected", pickup, code)
+
+        def picked_up(nodes):
+            labels = {name for node in nodes for name in names(node)}
+            return {pickup_reference, "Picked up"} <= labels and not {"Pickup code", code} & labels
+
+        device.await_nodes("the same picked-up order on Pickup without its old code", picked_up, timeout=28)
+        device.tap_label("Orders")
         device.collected(reference, code)
         require(not api.queue(kitchen), "The collected order remains in the active kitchen queue")
         device.capture(evidence / "collected.png")
@@ -528,7 +546,10 @@ def checkout(args, evidence):
         device.collected(reference, code)
         checks = ["PackageManager installed the hash-verified staged APK" if int(device.api_level) < 26
                   else "exact installed APK", "same pending order after force-stop", "synthetic payment",
-                  "paid kitchen order", "ready and collected updates without refresh", "collected order after force-stop"]
+                  "paid kitchen order", "same ready order and code visible on Orders and Pickup",
+                  "pickup code removed after collection on both tabs", "collected order after force-stop"]
+        if not previous:
+            checks.insert(1, "item quantity and total changed before adding to the cart")
         if args.check_payment_return:
             summary["paymentReturnTransport"] = "Android VIEW intent for the local app scheme"
             checks.extend(["an unknown successful return reopens the original pending order without an accepted payment",
