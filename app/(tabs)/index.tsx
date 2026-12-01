@@ -57,8 +57,13 @@ export default function MenuScreen() {
   const twoRows = width < 380 && locale === 'rw' && !largeText;
   const wide = width >= 620;
   const router = useRouter();
-  const [category, setCategory] = useState<Category>('burgers');
-  const products = menu?.products.filter(product => product.category === category) ?? [];
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const menuProducts = menu?.products ?? [];
+  const visibleCategories = categories.filter(item => menuProducts.some(product => product.category === item.id));
+  const availableCategory = visibleCategories.find(item => menuProducts.some(product => product.category === item.id && product.available));
+  const category = visibleCategories.find(item => item.id === selectedCategory)?.id
+    ?? availableCategory?.id ?? visibleCategories[0]?.id;
+  const products = menuProducts.filter(product => product.category === category);
   const featured = products.find(product => product.sku === 'double-smash');
   const orderedProducts = featured ? [featured, ...products.filter(product => product !== featured)] : products;
   const next = useNextPickupSlot(status === 'ready' ? menu : null, pickupNow, refreshMenu);
@@ -115,24 +120,24 @@ export default function MenuScreen() {
                 busy={refreshing} onPress={() => { void refreshMenu(); }} />
             </Card>
           )}
-          <ScrollView horizontal contentContainerStyle={[styles.categories, twoRows && styles.twoRows]}>
-            {categories.map(item => {
+          {visibleCategories.length > 1 && <ScrollView horizontal contentContainerStyle={[styles.categories, twoRows && styles.twoRows]}>
+            {visibleCategories.map((item, index) => {
               const selected = category === item.id;
-              return <Pressable key={item.id} onPress={() => setCategory(item.id)} accessibilityRole="button"
+              return <Pressable key={item.id} onPress={() => setSelectedCategory(item.id)} accessibilityRole="button"
                 aria-pressed={Platform.OS === 'web' ? selected : undefined}
                 accessibilityState={Platform.OS === 'web' ? undefined : { selected }} accessibilityLanguage={locale}
                 style={[styles.category, twoRows && styles.pairedCategory, selected && styles.selectedCategory]}>
                 <Text variant="small" tone={selected ? 'cream' : 'ink'} style={styles.categoryLabel}
-                  onLayout={item.id === 'burgers' ? event => setEnlargedLabel(event.nativeEvent.layout.height >= 30) : undefined}>
+                  onLayout={index === 0 ? event => setEnlargedLabel(event.nativeEvent.layout.height >= 30) : undefined}>
                   {item[locale]}
                 </Text>
               </Pressable>;
             })}
-          </ScrollView>
+          </ScrollView>}
           <View style={[styles.grid, wide && styles.wideGrid]}>
             {orderedProducts.map(product => <ProductTile key={product.sku} product={product} wide={wide} largeText={largeText} />)}
           </View>
-          {products.length === 0 && <Text tone="muted">{copy(locale, 'No items in this category.', 'Nta funguro riri muri iki cyiciro.')}</Text>}
+          {products.length === 0 && <Text tone="muted">{copy(locale, 'There are no items on the menu right now.', 'Nta funguro riri ku rutonde muri aka kanya.')}</Text>}
         </>
       )}
     </Screen>

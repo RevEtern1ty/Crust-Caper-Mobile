@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cartLineLimitNotice } from '../../src/checkout/labels';
 import { MAX_CART_LINES } from '../../src/domain/cart';
@@ -14,20 +14,27 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
   const { locale, mode, fixturePhotos, cart, hydrated, addLine, editLine } = useShop();
   const router = useRouter();
   const [selected, setSelected] = useState(editing?.modifierIds ?? []);
+  const [quantity, setQuantity] = useState(1);
+  const finishing = useRef(false);
   const photo = menuPhoto(product.sku, fixturePhotos, product.photoUrl);
   const validSelected = product.modifiers.filter(option => selected.includes(option.id));
   const availableSelectedIds = validSelected.map(option => option.id);
   const hasUnavailableOptions = selected.some(id => !availableSelectedIds.includes(id));
   const unitPrice = product.price + validSelected.reduce((sum, option) => sum + option.price, 0);
-  const line = { sku: product.sku, modifierIds: availableSelectedIds, quantity: 1, unitPrice };
+  const line = { sku: product.sku, modifierIds: availableSelectedIds, quantity: editing?.quantity ?? quantity, unitPrice };
   const key = lineKey(line);
   const editingKey = editing ? lineKey(editing) : null;
   const matchingQuantity = cart.find(item => lineKey(item) === key && key !== editingKey)?.quantity ?? 0;
-  const exceedsLimit = matchingQuantity + (editing?.quantity ?? 1) > MAX_QUANTITY;
+  const remainingQuantity = Math.max(0, MAX_QUANTITY - matchingQuantity);
+  const exceedsLimit = line.quantity > remainingQuantity;
   const cartFull = !editing && matchingQuantity === 0 && cart.length >= MAX_CART_LINES;
+  const blocked = !product.available || hasUnavailableOptions || exceedsLimit || cartFull || !hydrated;
+  const canIncrease = product.available && quantity < remainingQuantity;
+  const lineTotal = money(unitPrice * line.quantity);
 
   function updateCart() {
-    if (hasUnavailableOptions) return;
+    if (blocked || finishing.current) return;
+    finishing.current = true;
     if (editingKey) editLine(editingKey, line);
     else addLine(line);
     if (router.canGoBack()) router.back();
@@ -35,25 +42,58 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
   }
 
   return (
-    <Screen safeBottom bottom={<Button
-      label={editing ? copy(locale, `Save item · ${money(unitPrice * editing.quantity)}`, `Bika · ${money(unitPrice * editing.quantity)}`)
-        : copy(locale, `Add to cart · ${money(unitPrice)}`, `Shyira mu gitebo · ${money(unitPrice)}`)}
-      disabled={!product.available || hasUnavailableOptions || exceedsLimit || cartFull || !hydrated}
-      onPress={updateCart}
-    />}>
+    <Screen safeBottom bottom={<View style={styles.purchase}>
+      {product.available && !hasUnavailableOptions && exceedsLimit && <Text variant="small" tone="red" accessibilityRole="alert">
+        {!editing && remainingQuantity > 0
+          ? copy(locale, `You can add up to ${remainingQuantity} more with these options.`,
+            `Ushobora kongeramo andi agera kuri ${remainingQuantity} afite ibyo wahisemo.`)
+          : copy(locale, `Limit of ${MAX_QUANTITY} for the same item and options.`,
+            `Umubare ntarengwa w’ifunguro rifite ibyo wahisemo ni ${MAX_QUANTITY}.`)}
+      </Text>}
+      <Button
+        label={editing ? copy(locale, `Save item · ${lineTotal}`, `Bika · ${lineTotal}`)
+          : copy(locale, `Add to cart · ${lineTotal}`, `Shyira mu gitebo · ${lineTotal}`)}
+        disabled={blocked}
+        onPress={updateCart}
+      />
+    </View>}>
       <Stack.Screen options={{
+        // Keep the item name for the navigation back label while the page renders its own title.
         title: product.name[locale],
+        headerTitle: () => <View />,
         headerRight: editing ? undefined : () => <CartHeaderButton />,
       }} />
-      {photo && <View style={styles.photoFrame}>
-        <Image source={photo} style={styles.photo} accessible={false} />
-      </View>}
       <View style={styles.intro}>
         <Text variant="title" accessibilityRole="header">{product.name[locale]}</Text>
         <Text tone="muted">{product.description[locale]}</Text>
         <Text variant="label">{money(product.price)}</Text>
         {!product.available && <Text tone="red">{copy(locale, 'Currently unavailable', 'Ntikiboneka ubu')}</Text>}
       </View>
+      {photo && <View style={styles.photoFrame}>
+        <Image source={photo} style={styles.photo} accessible={false} />
+      </View>}
+      {!editing && product.available && <View style={styles.quantityRow}>
+        <Text variant="label">{copy(locale, 'Quantity', 'Umubare')}</Text>
+        <View style={styles.stepper}>
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={copy(locale, `Remove one ${product.name[locale]}`, `Kuramo imwe muri ${product.name[locale]}`)}
+            accessibilityState={{ disabled: quantity === 1 }}
+            disabled={quantity === 1}
+            style={[styles.quantityButton, quantity === 1 && styles.quantityDisabled]}
+            onPress={() => setQuantity(current => Math.max(1, current - 1))}>
+            <Icon name="remove" size={20} />
+          </Pressable>
+          <Text variant="label" accessibilityLiveRegion="polite">{quantity}</Text>
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={copy(locale, `Add one ${product.name[locale]}`, `Ongeramo imwe muri ${product.name[locale]}`)}
+            accessibilityState={{ disabled: !canIncrease }}
+            disabled={!canIncrease}
+            style={[styles.quantityButton, !canIncrease && styles.quantityDisabled]}
+            onPress={() => setQuantity(current => current < remainingQuantity ? current + 1 : current)}>
+            <Icon name="add" size={20} />
+          </Pressable>
+        </View>
+      </View>}
       <Card>
         <Text variant="label">{copy(locale, 'Base recipe ingredients', 'Ibigize ifunguro ry’ibanze')}</Text>
         <Text>{product.ingredients.length ? product.ingredients.map(item => item[locale]).join(', ')
@@ -87,7 +127,6 @@ function Details({ product, editing }: { product: Product; editing?: CartLine })
           </Pressable>;
         })}
       </View>}
-      {exceedsLimit && <Text tone="red">{copy(locale, `Limit of ${MAX_QUANTITY} for the same item and options.`, `Umubare ntarengwa w’ifunguro rifite ibyo wahisemo ni ${MAX_QUANTITY}.`)}</Text>}
       {cartFull && <Text accessibilityRole="alert" tone="red">{cartLineLimitNotice(locale)}</Text>}
     </Screen>
   );
@@ -116,6 +155,11 @@ const styles = StyleSheet.create({
   photoFrame: { alignSelf: 'stretch', aspectRatio: 1.58, maxHeight: 360, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.plum },
   photo: { width: '100%', height: '100%' },
   intro: { gap: 6 },
+  purchase: { gap: 4 },
+  quantityRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  quantityButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper, borderRadius: 10 },
+  quantityDisabled: { opacity: 0.58 },
   options: { gap: 8 },
   option: {
     minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: colors.border,

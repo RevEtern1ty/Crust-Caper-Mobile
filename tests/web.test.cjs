@@ -182,6 +182,39 @@ test('rapid quantity changes accumulate while respecting the cart limit', async 
   assert.deepEqual(errors, []);
 });
 
+test('a customer can choose quantity before adding and recover when options would exceed the cart limit', async t => {
+  const { page, errors } = await newPage(await newContext(t, 320, 568));
+  const product = button(page, /^Double Smash,/);
+  const addOne = button(page, 'Add one Double Smash');
+  const removeOne = button(page, 'Remove one Double Smash');
+  const extraCheese = button(page, /Extra cheese/);
+
+  await product.tap();
+  await addOne.waitFor();
+  assert.equal(await removeOne.isDisabled(), true);
+  await extraCheese.press('Space');
+  await addOne.evaluate(element => { for (let press = 0; press < 7; press++) element.click(); });
+  await button(page, 'Add to cart · 77,600 RWF').tap();
+  await button(page, 'View cart · 77,600 RWF').waitFor();
+
+  await product.tap();
+  await addOne.press('Enter');
+  await button(page, 'Add to cart · 18,400 RWF').waitFor();
+  await extraCheese.press('Space');
+  await shown(page, 'You can add up to 1 more with these options.');
+  assert.equal(await button(page, 'Add to cart · 19,400 RWF').isDisabled(), true);
+  assert.equal(await addOne.isDisabled(), true);
+  await removeOne.press('Enter');
+  await button(page, 'Add to cart · 9,700 RWF').tap();
+
+  await button(page, 'View cart · 87,300 RWF').tap();
+  await shown(page, 'Your cart');
+  await shown(page, '87,300 RWF');
+  const lines = await page.evaluate(key => JSON.parse(sessionStorage[key]).cart, draftStorageKey);
+  assert.deepEqual(lines, [{ sku: 'double-smash', modifierIds: ['extra-cheese'], quantity: 9, unitPrice: 9700 }]);
+  assert.deepEqual(errors, []);
+});
+
 test('the customer can edit a full cart and recover an oversized saved cart', async t => {
   const { page } = await newPage(await newContext(t));
   const cart = Array.from({ length: 49 }, (_, index) => ({
