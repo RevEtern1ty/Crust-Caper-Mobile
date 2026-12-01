@@ -7,11 +7,13 @@ import { useCheckout, useOrderStatus, useRouteActionGuard } from './context';
 import { CheckoutError } from './controller';
 import { checkoutError, delayedPaymentLabel, displayOrderId, kitchenLabel, orderItemLabels, paymentLabel } from './labels';
 import { OrderAccessForm } from './OrderAccessForm';
+import { OrderSelection } from './order-selection';
 import { ReorderPanel } from './reorder-panel';
 import { reorderOfferForCart } from './reorder-review';
 import { useOrderStatusAnnouncement } from './use-order-status-announcement';
 import { savedPaymentReturnOrderId } from './payment-return';
 import { PickupAlertPanel } from './pickup-alert';
+import { PickupCode, readyPickupCode } from './pickup-code';
 import { hasInconsistentPayment, isAwaitingUnpaidHold, isExpiredUnpaidHold } from './pickup-hold';
 import { shareReceipt } from './document-sharing';
 import { ApiError, type DemoKitchenStatus, type ReceiptDocument, type ReorderResult } from '../domain/types';
@@ -93,6 +95,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   const inconsistentPayment = !!order && hasInconsistentPayment(order);
   const canResume = checkoutAllowed && activeOrder && !!order && !order.recoveryReadOnly && isAwaitingUnpaidHold(order);
   const expiredHold = !!order && isExpiredUnpaidHold(order);
+  const pickupCode = failed || loading ? null : readyPickupCode(order);
   const nextKitchen: DemoKitchenStatus | null = order?.status === 'accepted' ? 'preparing'
     : order?.status === 'preparing' ? 'ready' : order?.status === 'ready' ? 'collected' : null;
   const repeat = !inconsistentPayment && preview?.orderId === orderId ? preview.result : null;
@@ -159,6 +162,16 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 
   function openPickupHelp() {
     router.navigate('/(tabs)/pickup');
+  }
+
+  function chooseOrder(id: string) {
+    if (id !== orderId) {
+      receiptRevision.current++;
+      selectionRevision.current++;
+    }
+    setChoice({ latest: latestId, id });
+    setPreview(null);
+    setProblem(null);
   }
 
   if (directOrderId && !order && (needsPhoneVerification || directPhoneVerification)) {
@@ -234,11 +247,9 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
             </View>
           </View>
 
-          {order.status === 'ready' && order.paymentStatus === 'paid' && order.pickupCode && (
+          {pickupCode && (
             <Card style={styles.pickupCode}>
-              <Text variant="label">{t('Pickup code', 'Kode yo gufata komande')}</Text>
-              <Text style={styles.code}>{order.pickupCode}</Text>
-              <Text variant="small" tone="muted">{t('Show this code at the pickup counter.', 'Erekana iyi kode aho bafatira komande.')}</Text>
+              <PickupCode code={pickupCode} locale={locale} />
             </Card>
           )}
 
@@ -302,7 +313,17 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
                 onPress={openPickupHelp} variant="secondary" />
             </Card>
           )}
+        </>
+      )}
 
+      {!directOrderId && journal && journal.orderIds.length > 1 && (
+        <OrderSelection
+          title={mode === 'demo' ? t('Recent demo orders', 'Komande z’igerageza ziheruka') : t('Recent orders', 'Komande ziheruka')}
+          orderIds={journal.orderIds} selectedId={orderId} onSelect={chooseOrder} />
+      )}
+
+      {order && (
+        <>
           <Card>
             <Text variant="heading" accessibilityRole="header">{t('Order details', 'Ibisobanuro bya komande')}</Text>
             {order.lines.map((line) => {
@@ -404,34 +425,6 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 
       {orderId && !showDelayedPayment && <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')} onPress={() => { void refresh(); }} busy={loading} variant="secondary" />}
 
-      {!directOrderId && journal && journal.orderIds.length > 1 && (
-        <Card>
-          <Text variant="heading" accessibilityRole="header">{mode === 'demo' ? t('Recent demo orders', 'Komande z’igerageza ziheruka') : t('Recent orders', 'Komande ziheruka')}</Text>
-          <View style={styles.history}>
-            {journal.orderIds.map((id) => (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                aria-pressed={Platform.OS === 'web' ? id === orderId : undefined}
-                accessibilityState={Platform.OS === 'web' ? undefined : { selected: id === orderId }}
-                onPress={() => {
-                  if (id !== orderId) {
-                    receiptRevision.current++;
-                    selectionRevision.current++;
-                  }
-                  setChoice({ latest: latestId, id });
-                  setPreview(null);
-                  setProblem(null);
-                }}
-                style={[styles.historyItem, id === orderId && styles.selected]}
-              >
-                <Text variant="label">{displayOrderId(id)}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Card>
-      )}
-
       {!showRefundHelp &&
         <Button label={t('Pickup & help', 'Gufata komande n’ubufasha')} onPress={openPickupHelp} variant="ghost" />}
     </Screen>
@@ -453,13 +446,9 @@ const styles = StyleSheet.create({
   statusDivider: { backgroundColor: colors.muted, height: 1, marginTop: 4 },
   pickupTime: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 4 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  pickupCode: { alignItems: 'center', backgroundColor: colors.mint, borderColor: colors.green },
-  code: { maxWidth: '100%', fontSize: 32, lineHeight: 40, letterSpacing: 2, fontWeight: '900', textAlign: 'center' },
+  pickupCode: { backgroundColor: colors.mint, borderColor: colors.green },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
   amount: { flexShrink: 1, maxWidth: '100%', fontWeight: '700' },
   orderLink: { minHeight: 48, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   demoTools: { backgroundColor: colors.paper },
-  history: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  historyItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  selected: { backgroundColor: colors.mint, borderColor: colors.green },
 });

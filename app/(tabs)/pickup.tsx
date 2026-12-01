@@ -1,6 +1,10 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useState } from 'react';
+import { useCheckout } from '../../src/checkout/context';
+import { OrderSelection } from '../../src/checkout/order-selection';
+import { PickupOrder } from '../../src/checkout/pickup-order';
 import { useShop } from '../../src/state/shop';
 import { Button, Card, colors, Icon, Screen, Text } from '../../src/ui/core';
 import { copy, slotLabel } from '../../src/ui/format';
@@ -10,13 +14,25 @@ type LinkAction = 'directions' | 'support';
 
 export default function PickupScreen() {
   const { locale, mode, menu, status, refreshing, refreshMenu, pickupNow } = useShop();
+  const { journal, guestSessionRevision, guestSessionEndPending, setRequestedOrderId } = useCheckout();
   const router = useRouter();
+  const focused = useIsFocused();
   const [linkErrors, setLinkErrors] = useState({ directions: false, support: false });
+  const [selection, setSelection] = useState<{ latest: string; id: string; revision: number } | null>(null);
   const store = menu?.store;
   const next = useNextPickupSlot(status === 'ready' ? menu : null, pickupNow, refreshMenu);
   const directionsUrl = store?.directionsUrl;
   const supportUrl = store?.supportUrl;
   const availabilityUnconfirmed = status === 'stale' || status === 'unavailable';
+  const orderIds = !guestSessionEndPending ? journal?.orderIds : undefined;
+  const latest = orderIds?.[0];
+  const orderId = selection?.revision === guestSessionRevision && selection.latest === latest && orderIds?.includes(selection.id)
+    ? selection.id : latest;
+
+  function openOrders() {
+    if (orderId) setRequestedOrderId(orderId);
+    router.navigate('/(tabs)/orders');
+  }
 
   async function open(action: LinkAction, url: string) {
     setLinkErrors(current => ({ ...current, [action]: false }));
@@ -31,6 +47,11 @@ export default function PickupScreen() {
   return (
     <Screen onRefresh={() => { void refreshMenu(); }} refreshing={refreshing}>
       <Text variant="title" accessibilityRole="header">{copy(locale, 'Pickup', 'Kwakira')}</Text>
+      {focused && orderId && <PickupOrder key={`${guestSessionRevision}:${orderId}`} orderId={orderId} locale={locale} />}
+      {latest && orderIds && orderIds.length > 1 && (
+        <OrderSelection title={copy(locale, 'Choose an order', 'Hitamo komande')} orderIds={orderIds} selectedId={orderId ?? null}
+          onSelect={id => setSelection({ latest, id, revision: guestSessionRevision })} />
+      )}
       <Card style={styles.location}>
         <View style={styles.storeHeader}>
           <View style={styles.pin}><Icon name="location-outline" size={22} color={colors.green} /></View>
@@ -42,7 +63,9 @@ export default function PickupScreen() {
         </View>
         {next && <Text variant="label" tone="green">{mode === 'demo'
           ? copy(locale, 'Next demo slot', 'Igihe gikurikira cy’igerageza')
-          : copy(locale, 'Next pickup time', 'Igihe gikurikira cyo kwakira')} · {slotLabel(next, locale)}</Text>}
+          : orderId
+            ? copy(locale, 'Next time for new orders', 'Igihe gikurikira cya komande nshya')
+            : copy(locale, 'Next pickup time', 'Igihe gikurikira cyo kwakira')} · {slotLabel(next, locale)}</Text>}
         {status === 'ready' && !next && <Text variant="label" tone="muted">{!store?.open
           ? copy(locale, 'Closed', 'Hafunze')
           : refreshing
@@ -65,7 +88,7 @@ export default function PickupScreen() {
       <Card>
         <Text variant="heading" accessibilityRole="header">{copy(locale, 'At the counter', 'Aho bakirira abakiriya')}</Text>
         <Text>{copy(locale, 'Open Orders. When your order is ready, show the pickup code at the counter.', 'Fungura Komande. Komande yawe nimara gutegurwa, erekana kode yayo aho bakirira abakiriya.')}</Text>
-        <Button label={copy(locale, 'Open orders', 'Fungura komande')} onPress={() => router.navigate('/orders')}
+        <Button label={copy(locale, 'Open orders', 'Fungura komande')} onPress={openOrders}
           variant={availabilityUnconfirmed || directionsUrl ? 'secondary' : 'primary'} />
       </Card>
       <Card>
