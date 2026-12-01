@@ -55,6 +55,30 @@ function button(page, name) {
   return page.getByRole('button', { name, exact: typeof name === 'string' });
 }
 
+test('tapping the selected Menu tab returns to the start of the menu', async t => {
+  const { page } = await newPage(await newContext(t, 320, 568));
+  const title = page.getByRole('heading', { name: 'Menu', exact: true }).first();
+  const scrolled = await title.evaluate(element => {
+    let container = element.parentElement;
+    while (container && !(['auto', 'scroll'].includes(getComputedStyle(container).overflowY)
+      && container.scrollHeight > container.clientHeight)) container = container.parentElement;
+    if (!container) return 0;
+    container.scrollTop = container.scrollHeight;
+    return container.scrollTop;
+  });
+  assert.ok(scrolled > 100, 'The menu must actually be scrolled away from its heading');
+  await page.getByRole('tab', { name: 'Menu', exact: true }).tap();
+  await title.evaluate(element => new Promise((resolve, reject) => {
+    const deadline = performance.now() + 1500;
+    function check() {
+      if (element.getBoundingClientRect().top >= 0) resolve();
+      else if (performance.now() > deadline) reject(new Error('The active tab did not return to the start'));
+      else requestAnimationFrame(check);
+    }
+    check();
+  }));
+});
+
 async function shown(page, name) {
   await page.getByText(name, { exact: typeof name === 'string' }).filter({ visible: true }).first().waitFor();
 }

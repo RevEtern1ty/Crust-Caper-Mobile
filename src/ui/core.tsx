@@ -1,4 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useScrollToTop } from '@react-navigation/native';
+import { useRef } from 'react';
 import type { ComponentProps, ComponentPropsWithRef, PropsWithChildren, ReactNode } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
@@ -79,12 +81,15 @@ export function Screen({ children, bottom, onRefresh, refreshing, safeBottom = f
   refreshing?: boolean;
   safeBottom?: boolean;
 }>) {
+  const scroll = useRef<ScrollView>(null);
+  useScrollToTop(scroll);
   const insets = useSafeAreaInsets();
   const extraBottom = safeBottom ? insets.bottom : 0;
   const sides = { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right };
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
+        ref={scroll}
         style={styles.scroll}
         contentContainerStyle={[styles.content, sides, !bottom && { paddingBottom: 24 + extraBottom }]}
         keyboardShouldPersistTaps="handled"
