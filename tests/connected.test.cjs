@@ -3270,7 +3270,9 @@ test('connected checkout, receipt, pickup, recovery, payment return and restaura
   await page.getByText('We couldn’t verify the latest order status. Check again in Orders.', { exact: true })
     .first().waitFor({ timeout: 12_000 });
   assert.equal(await page.getByText('Pickup code', { exact: true }).count(), 0, 'A malformed status must not reveal a pickup code');
-  await shown(page, 'Pickup code');
+  // Two consecutive failures put the next automatic status check on a ten-second delay.
+  await page.getByText('Pickup code', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
+  await shown(page, pickupCode);
   assert.equal((await advance(pickup, 'collected', pickupCode)).status, 200);
   const collectedAt = Date.now();
   await page.getByText('Picked up', { exact: true }).first().waitFor({ timeout: 14_000 });
