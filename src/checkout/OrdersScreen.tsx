@@ -42,7 +42,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   const linkedOrderId = savedPaymentReturnOrderId(requestedOrderId ?? undefined, journal?.orderIds ?? []);
   const historyOrderId = choice?.latest === latestId ? choice.id : latestId;
   const orderId = directOrderId ?? linkedOrderId ?? historyOrderId;
-  const { order, loading, failed, error: statusError, refresh, delayedPayment } = useOrderStatus(orderId, {
+  const { order, confirmed, loading, failed, error: statusError, refresh, delayedPayment } = useOrderStatus(orderId, {
     readOnly: !!directOrderId, watchPendingReceipt: true,
   });
   useOrderStatusAnnouncement(order, locale, 'orders');
@@ -95,7 +95,8 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
   const inconsistentPayment = !!order && hasInconsistentPayment(order);
   const canResume = checkoutAllowed && activeOrder && !!order && !order.recoveryReadOnly && isAwaitingUnpaidHold(order);
   const expiredHold = !!order && isExpiredUnpaidHold(order);
-  const pickupCode = failed || loading ? null : readyPickupCode(order);
+  const pickupCode = readyPickupCode(order);
+  const codeCheckFailed = !!pickupCode && failed;
   const nextKitchen: DemoKitchenStatus | null = order?.status === 'accepted' ? 'preparing'
     : order?.status === 'preparing' ? 'ready' : order?.status === 'ready' ? 'collected' : null;
   const repeat = !inconsistentPayment && preview?.orderId === orderId ? preview.result : null;
@@ -249,7 +250,18 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
 
           {pickupCode && (
             <Card style={styles.pickupCode}>
-              <PickupCode code={pickupCode} locale={locale} />
+              {confirmed && !loading ? <PickupCode code={pickupCode} locale={locale} /> : codeCheckFailed ? (
+                <>
+                  <Text tone="muted" accessibilityLiveRegion="polite">
+                    {t('Could not verify the pickup code. Refresh the order to try again.',
+                      'Ntitwashoboye kugenzura kode yo gufata komande. Vugurura komande wongere ugerageze.')}
+                  </Text>
+                  <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')}
+                    onPress={() => { void refresh(); }} busy={loading} variant="secondary" />
+                </>
+              ) : <Text tone="muted" accessibilityLiveRegion="polite">
+                {t('Checking your pickup code…', 'Turimo kugenzura kode yo gufata komande…')}
+              </Text>}
             </Card>
           )}
 
@@ -408,7 +420,7 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
         </>
       )}
 
-      {(problem || failed) && <Text selectable accessibilityRole="alert" tone="red">{problem ? checkoutError(problem.error, locale) : needsPhoneVerification
+      {(problem || (failed && !codeCheckFailed)) && <Text selectable accessibilityRole="alert" tone="red">{problem ? checkoutError(problem.error, locale) : needsPhoneVerification
         ? t('Verify your phone number to open this saved order.', 'Emeza nimero ya telefoni kugira ngo ufungure iyi komande yabitswe.')
         : checkoutError(statusError, locale)}</Text>}
 
@@ -423,7 +435,8 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
           })} />
       )}
 
-      {orderId && !showDelayedPayment && <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')} onPress={() => { void refresh(); }} busy={loading} variant="secondary" />}
+      {orderId && !showDelayedPayment && !codeCheckFailed && <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')}
+        onPress={() => { void refresh(); }} busy={loading} variant="secondary" />}
 
       {!showRefundHelp &&
         <Button label={t('Pickup & help', 'Gufata komande n’ubufasha')} onPress={openPickupHelp} variant="ghost" />}

@@ -351,6 +351,75 @@ test('guest pickup survives reload, failed payment, retry and reorder', async t 
   assert.deepEqual(errors, []);
 });
 
+test('Pickup keeps each ready code with its own order and hides it when verification fails', async t => {
+  const { page, errors } = await newPage(await newContext(t, 320, 568));
+  const tab = name => page.getByRole('tab', { name, exact: true });
+  const pickupCode = page.getByTestId('pickup-order-code').and(page.locator(':not([aria-hidden="true"] *)'));
+
+  async function placeReadyOrder() {
+    await tab('Menu').tap();
+    await fillCart(page);
+    await reviewCheckout(page);
+    await button(page, /^Confirm 9,200 RWF/).tap();
+    await button(page, 'Simulate successful payment').tap();
+    await button(page, 'Simulate preparation').tap();
+    await button(page, 'Simulate ready for pickup').tap();
+    await pickupCode.waitFor();
+    const number = '#' + (await lastOrderId(page)).slice(-8).toUpperCase();
+    return { number, code: await pickupCode.innerText() };
+  }
+
+  async function currentCodeMatches(expected) {
+    await pickupCode.waitFor();
+    assert.ok(await pickupCode.innerText() === expected, 'The displayed code must belong to the selected order.');
+  }
+
+  const first = await placeReadyOrder();
+  const second = await placeReadyOrder();
+  assert.notEqual(first.number, second.number);
+  const orderHistory = await page.getByRole('heading', { name: 'Recent demo orders', exact: true }).boundingBox();
+  const orderDetails = await page.getByRole('heading', { name: 'Order details', exact: true }).boundingBox();
+  assert.ok(orderHistory.y < orderDetails.y);
+
+  await tab('Pickup').tap();
+  await shown(page, `Order ${second.number}`);
+  await currentCodeMatches(second.code);
+  await button(page, first.number).tap();
+  await shown(page, `Order ${first.number}`);
+  await currentCodeMatches(first.code);
+  assert.equal(await button(page, first.number).getAttribute('aria-pressed'), 'true');
+  await button(page, 'Open orders').tap();
+  await currentCodeMatches(first.code);
+
+  await page.evaluate(() => {
+    const ledgerKey = 'crustcaper.demo.v1';
+    sessionStorage.setItem('test.pickup.ledger', sessionStorage.getItem(ledgerKey));
+    sessionStorage.setItem(ledgerKey, '{');
+  });
+  await button(page, 'Refresh order status').tap();
+  await shown(page, 'Could not verify the pickup code. Refresh the order to try again.');
+  assert.equal(await pickupCode.count(), 0);
+  await tab('Pickup').tap();
+  await shown(page, 'Could not check the order. Try again when you’re connected.');
+  assert.equal(await pickupCode.count(), 0);
+
+  await page.evaluate(() => {
+    sessionStorage.setItem('crustcaper.demo.v1', sessionStorage.getItem('test.pickup.ledger'));
+    sessionStorage.removeItem('test.pickup.ledger');
+  });
+  await button(page, 'Refresh order status').tap();
+  await currentCodeMatches(first.code);
+  await button(page, 'Open orders').tap();
+  await button(page, 'Simulate pickup').tap();
+  await shown(page, 'Picked up');
+  await tab('Pickup').tap();
+  await shown(page, 'Picked up');
+  assert.equal(await pickupCode.count(), 0);
+  await button(page, second.number).tap();
+  await currentCodeMatches(second.code);
+  assert.deepEqual(errors, []);
+});
+
 test('concurrent browser tabs can recover their own orders independently', async t => {
   const context = await newContext(t);
   const first = await newPage(context);

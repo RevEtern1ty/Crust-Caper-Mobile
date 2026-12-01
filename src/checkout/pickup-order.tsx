@@ -9,8 +9,8 @@ import { hasInconsistentPayment } from './pickup-hold';
 import { useOrderStatusAnnouncement } from './use-order-status-announcement';
 
 export function PickupOrder({ orderId, locale }: { orderId: string; locale: Locale }) {
-  const { order, failed, error, loading, refresh } = useOrderStatus(orderId, { readOnly: true });
-  const current = failed || loading ? null : order;
+  const { order, confirmed, failed, error, loading, refresh } = useOrderStatus(orderId, { readOnly: true });
+  const current = confirmed && !loading ? order : null;
   useOrderStatusAnnouncement(current, locale, 'orders');
 
   const t = (en: string, rw: string) => copy(locale, en, rw);
