@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, type Text as NativeText, TextInput, View } from 'react-native';
 
 import { reviewCheckoutCart } from '../src/checkout/cart-review';
-import { useCheckout, useRouteActionGuard } from '../src/checkout/context';
+import { type CheckoutDetails, useCheckout, useRouteActionGuard } from '../src/checkout/context';
 import { normalizePhone } from '../src/checkout/contact';
 import type { CheckoutContact } from '../src/checkout/controller';
 import { fieldErrorProps } from '../src/checkout/field-error';
@@ -18,6 +18,7 @@ import { copy, money, slotLabel } from '../src/ui/format';
 import { LegalDocumentLink } from '../src/ui/legal-document-link';
 
 const demoPhoneLabel = '+250 700 000 000';
+const emptyDetails: CheckoutDetails = { selectedSlot: null, phone: '', email: '' };
 const pickupWindowKey = ({ id, startsAt, endsAt }: PickupSlot) => JSON.stringify([id, startsAt, endsAt]);
 type Expiry = 'pickup_started' | 'slot_unavailable' | 'quote_expired';
 type ContactField = 'phone' | 'email';
@@ -25,12 +26,12 @@ type ContactField = 'phone' | 'email';
 export default function CheckoutScreen() {
   const { resume } = useLocalSearchParams<{ resume?: string }>();
   const { api, mode, checkoutAllowed, locale, menu, status, cart, total, hydrated, draftSaving, draftStorageError, refreshing, refreshMenu, pickupNow } = useShop();
-  const { beginCheckout, resumeCheckout, journal, busy, restoreFailed } = useCheckout();
+  const { beginCheckout, resumeCheckout, journal, busy, restoreFailed, readCheckoutDetails, rememberCheckoutDetails } = useCheckout();
   const guardNavigation = useRouteActionGuard();
-  const [selectedSlot, setSlot] = useState<PickupSlot | null>(null);
+  const [details, setDetails] = useState(() => (resume === 'contact' ? null : readCheckoutDetails()) ?? emptyDetails);
+  const latestDetails = useRef(details);
+  const { selectedSlot, phone, email } = details;
   const [clockTick, setClockTick] = useState(0);
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [invalidContact, setInvalidContact] = useState<{ field: ContactField } | null>(null);
   const contactFormId = useId();
   const phoneErrorId = contactFormId + '-checkout-phone-error';
@@ -85,9 +86,16 @@ export default function CheckoutScreen() {
     void refreshMenu();
   }, [refreshMenu]));
 
+  const updateDetails = useCallback((changes: Partial<CheckoutDetails>) => {
+    const updated = { ...latestDetails.current, ...changes };
+    latestDetails.current = updated;
+    setDetails(updated);
+    if (resume !== 'contact') rememberCheckoutDetails(updated);
+  }, [rememberCheckoutDetails, resume]);
+
   const invalidate = useCallback((reason: Expiry) => {
     setReview(null);
-    if (reason !== 'quote_expired') setSlot(null);
+    if (reason !== 'quote_expired') updateDetails({ selectedSlot: null });
     setProblem({
       message: reason === 'pickup_started'
         ? copy(locale, 'Your selected pickup time has passed. Choose another time.',
@@ -95,7 +103,7 @@ export default function CheckoutScreen() {
         : checkoutError(new ApiError(reason), locale),
       canEditCart: false,
     });
-  }, [locale]);
+  }, [locale, updateDetails]);
 
   useFocusEffect(useCallback(() => {
     if (!watchingWindows) return;
@@ -155,7 +163,7 @@ export default function CheckoutScreen() {
   }, [invalidContact]);
 
   function updatePhone(value: string) {
-    setPhone(value);
+    updateDetails({ phone: value });
     if (phoneInvalid) setInvalidContact(null);
   }
 
@@ -178,7 +186,7 @@ export default function CheckoutScreen() {
   function chooseSlot(id: string) {
     const option = availableSlots.find(item => item.id === id);
     if (!option || Date.parse(option.startsAt) <= pickupNow()) return;
-    setSlot(option);
+    updateDetails({ selectedSlot: option });
     setReview(null);
     setProblem(null);
   }
@@ -245,11 +253,12 @@ export default function CheckoutScreen() {
         }
       }
     } catch (error) {
+      if (!shouldNavigate()) return;
       const canEditCart = error instanceof ApiError && ['quote_changed', 'slot_unavailable'].includes(error.code);
       setProblem({ message: checkoutError(error, locale), canEditCart });
       if (error instanceof ApiError && ['quote_expired', 'quote_changed', 'slot_unavailable', 'reservation_expired'].includes(error.code)) {
         setReview(null);
-        if (error.code === 'slot_unavailable' || error.code === 'reservation_expired') setSlot(null);
+        if (error.code === 'slot_unavailable' || error.code === 'reservation_expired') updateDetails({ selectedSlot: null });
         await refreshMenu().catch(() => {});
       }
     } finally {
@@ -301,7 +310,7 @@ export default function CheckoutScreen() {
             editable={!controlsLocked}
             maxLength={254}
             value={email}
-            onChangeText={(value) => { setEmail(value); if (emailInvalid) setInvalidContact(null); }}
+            onChangeText={(value) => { updateDetails({ email: value }); if (emailInvalid) setInvalidContact(null); }}
             placeholder={t('Email address', 'Aderesi ya imeyili')}
             placeholderTextColor={colors.muted}
             style={[styles.input, emailInvalid && styles.invalidInput]}
@@ -447,10 +456,25 @@ export default function CheckoutScreen() {
       {!closed && contactCard}
       </>}
 
+      {quote && <Card>
+        {reviewedSlot && <View style={styles.detailRow}>
+          <Text variant="label">{t('Pickup time', 'Igihe cyo gufata')}</Text>
+          <Text style={styles.shrink}>{slotLabel(reviewedSlot, locale)}</Text>
+        </View>}
+        {quote.changes.filter(({ kind }) => kind === 'slot').map((change, index) => <Text key={index} tone="red">{changeLabel(change, locale, menu)}</Text>)}
+        <View style={styles.detailRow}>
+          <Text variant="label">{t('Phone number', 'Nimero ya telefoni')}</Text>
+          <Text style={styles.shrink}>{phone.trim()}</Text>
+        </View>
+        {!demo && <View style={styles.detailRow}>
+          <Text variant="label">{t('Email address', 'Aderesi ya imeyili')}</Text>
+          <Text style={styles.shrink}>{email.trim()}</Text>
+        </View>}
+        {!requiresCartEdit && <Button label={t('Edit pickup or contact', 'Hindura igihe cyangwa nimero')} variant="secondary"
+          disabled={controlsLocked} onPress={() => { setReview(null); setProblem(null); }} />}
+      </Card>}
       <Card>
         <Text variant="heading" accessibilityRole="header">{t('Order summary', 'Incamake ya komande')}</Text>
-        {quote && reviewedSlot && <Text variant="small" tone="muted">{t('Pickup', 'Gufata komande')} · {slotLabel(reviewedSlot, locale)}</Text>}
-        {quote?.changes.filter(({ kind }) => kind === 'slot').map((change, index) => <Text key={index} tone="red">{changeLabel(change, locale, menu)}</Text>)}
         {quotedCart?.requiresCartEdit && <Text tone="red" accessibilityRole="alert">
           {t('Your cart cannot be filled as selected. Edit it to continue.', 'Ibyo wahisemo mu gatebo ntibiboneka uko biri. Hindura agatebo kugira ngo ukomeze.')}
         </Text>}
@@ -492,8 +516,6 @@ export default function CheckoutScreen() {
           <Text variant="label" style={styles.shrink}>{quote ? t('Total', 'Igiteranyo') : t('Estimated total', 'Igiteranyo cy’agateganyo')}</Text>
           <Text variant="label" style={styles.amount}>{money(quote?.total ?? total)}</Text>
         </View>
-        {quote && !requiresCartEdit && <Button label={t('Edit pickup or contact', 'Hindura igihe cyangwa nimero')} variant="secondary"
-          disabled={controlsLocked} onPress={() => { setReview(null); setProblem(null); }} />}
         {quote && !requiresCartEdit && <Button label={t('Edit cart', 'Hindura agatebo')} variant="ghost"
           disabled={controlsLocked} onPress={editCart} />}
         {!requiresCartEdit && !closed && <Text variant="small" tone="muted">{quote
@@ -511,6 +533,7 @@ const styles = StyleSheet.create({
   stack: { gap: 6 },
   slotGroup: { gap: 9 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 12 },
+  detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 2 },
   amount: { maxWidth: '100%', flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
   shrink: { flexShrink: 1 },
   total: { borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 10 },

@@ -531,6 +531,50 @@ test('checkout displays review above the fold before enabling confirmation on a 
   assert.deepEqual(errors, []);
 });
 
+test('checkout preserves valid pickup and contact while editing the cart', async t => {
+  const { page, errors } = await newPage(await newContext(t, 320, 568));
+  await fillCart(page);
+  await reviewCheckout(page);
+  await shown(page, '+250 700 000 000');
+  assert.equal(await isInViewport(button(page, 'Edit pickup or contact')), true);
+  await button(page, 'Edit cart').tap();
+  await button(page, 'Add one Double Smash').tap();
+  await button(page, 'Choose pickup time').tap();
+
+  const phone = page.getByLabel('Demo phone number');
+  const pickupTimes = page.getByRole('radiogroup', { name: 'Pickup time' });
+  assert.equal(await phone.inputValue(), '+250 700 000 000');
+  assert.equal(await pickupTimes.getByRole('radio').first().getAttribute('aria-checked'), 'true');
+  await button(page, 'Review order').tap();
+  await button(page, /^Confirm 18,400 RWF/).waitFor();
+
+  await button(page, 'Edit cart').tap();
+  await button(page, 'Remove one Double Smash').tap();
+  await button(page, 'Remove one Double Smash').tap();
+  await button(page, 'Browse the menu').tap();
+  await fillCart(page);
+  await button(page, 'Choose pickup time').tap();
+  assert.equal(await phone.inputValue(), '');
+  assert.equal(await pickupTimes.getByRole('radio', { checked: true }).count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('the cart shows its estimated total next to checkout even when the items scroll', async t => {
+  const { page, errors } = await newPage(await newContext(t, 320, 568));
+  for (const product of [/^Double Smash,/, /^Classic Smash,/, /^Caper Heat,/]) {
+    await button(page, product).tap();
+    await button(page, /^Add to cart/).tap();
+  }
+  await button(page, /^View cart/).tap();
+  const amount = page.getByText('26,000 RWF', { exact: true }).filter({ visible: true });
+  await amount.waitFor();
+  assert.equal(await isInViewport(amount), true);
+  assert.equal(await isInViewport(button(page, 'Choose pickup time')), true);
+  await button(page, 'Remove one Double Smash').tap();
+  await page.getByText('16,800 RWF', { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test('pickup time can be selected with arrow keys without adding tab stops', async t => {
   const { page, errors } = await newPage(await newContext(t));
   await fillCart(page);

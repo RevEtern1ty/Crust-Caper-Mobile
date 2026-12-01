@@ -5,7 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { DEMO_PHONE } from '../domain/demo-api';
-import { ApiError, type CartLine, type Order, type PendingCheckoutRecovery, type Quote } from '../domain/types';
+import { ApiError, type CartLine, type Order, type PendingCheckoutRecovery, type PickupSlot, type Quote } from '../domain/types';
 import { privateStorage } from '../state/private-storage';
 import { useShop } from '../state/shop';
 import { CheckoutController, CheckoutError, type CheckoutContact, type CheckoutJournal } from './controller';
@@ -13,12 +13,20 @@ import { delayedPaymentThresholdMs, initialReceiptChecksPerVisit, isWaitingForRe
   type OrderStatusResult, type UncertainPayment } from './order-status-polling';
 import { isExpiredUnpaidHold } from './pickup-hold';
 
+export type CheckoutDetails = {
+  selectedSlot: PickupSlot | null;
+  phone: string;
+  email: string;
+};
+
 type Context = {
   journal: CheckoutJournal | null;
   requestedOrderId: string | null;
   setRequestedOrderId: (orderId: string | null) => void;
   restoreFailed: boolean;
   busy: boolean;
+  readCheckoutDetails: () => CheckoutDetails | null;
+  rememberCheckoutDetails: (details: CheckoutDetails) => void;
   guestSessionEndPending: boolean;
   guestSessionRevision: number;
   endGuestSession?: () => Promise<void>;
@@ -43,6 +51,12 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
   const { api, demoApi, guestSession, checkoutStorageKey, cart, clearCart, webCheckout } = useShop();
   const cartRef = useRef(cart);
   const clearCartRef = useRef(clearCart);
+  // Keep the form during navigation to the cart without writing contact data to storage.
+  const checkoutDetails = useRef<CheckoutDetails | null>(null);
+  const readCheckoutDetails = useCallback(() => checkoutDetails.current, []);
+  const rememberCheckoutDetails = useCallback((details: CheckoutDetails) => {
+    checkoutDetails.current = details;
+  }, []);
   const running = useRef(false);
   const uncertainPayments = useRef(new Map<string, UncertainPayment>());
   const [journal, setJournal] = useState<CheckoutJournal | null>(null);
@@ -55,6 +69,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     cartRef.current = cart;
     clearCartRef.current = clearCart;
+    if (cart.length === 0) checkoutDetails.current = null;
   }, [cart, clearCart]);
 
   const controller = useMemo(() => new CheckoutController({
@@ -67,6 +82,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
     allowMissingDemoOrders: !!demoApi,
     listDemoOrderRefs: demoApi ? (limit) => demoApi.listDemoOrderRefs(limit) : undefined,
     onOrderCreated: async (expected) => {
+      checkoutDetails.current = null;
       const current = cartRef.current;
       if (await fingerprint(current) === expected) {
         await clearCartRef.current(current);
@@ -84,6 +100,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
   }, [controller]);
 
   useEffect(() => {
+    checkoutDetails.current = null;
     let active = true;
     void controller.restore().then((saved) => {
       if (active) {
@@ -134,9 +151,12 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
     setRequestedOrderId,
     restoreFailed,
     busy,
+    readCheckoutDetails,
+    rememberCheckoutDetails,
     guestSessionEndPending,
     guestSessionRevision: controller.guestSessionRevision,
     endGuestSession: guestSession ? () => run(async () => {
+      checkoutDetails.current = null;
       setEndingGuestSession(true);
       try {
         await controller.endGuestSession();
@@ -153,7 +173,11 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
         setRestoreFailed(true);
       }
     },
-    beginCheckout: (quote, snapshot, contact) => run(async () => controller.begin(quote, await fingerprint(snapshot), contact)),
+    beginCheckout: (quote, snapshot, contact) => run(async () => {
+      const order = await controller.begin(quote, await fingerprint(snapshot), contact);
+      checkoutDetails.current = null;
+      return order;
+    }),
     resumeCheckout: (retryDeclined, contact) => run(() => controller.resume(retryDeclined, contact)),
     finishExpiredHold,
     observePaymentUncertainty,

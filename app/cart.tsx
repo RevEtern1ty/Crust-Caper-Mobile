@@ -30,8 +30,14 @@ export default function CartScreen() {
     </Text>}</Screen>;
   }
   return (
-    <Screen safeBottom bottom={count > 0 && <Button label={copy(locale, 'Choose pickup time', 'Hitamo igihe cyo kwakira')}
-      disabled={!checkoutReady} onPress={() => router.push('/checkout')} />}>
+    <Screen safeBottom bottom={count > 0 && <View style={styles.summary}>
+      <View style={styles.itemBar}>
+        <Text variant="label" style={styles.totalLabel}>{copy(locale, 'Estimated total', 'Igiteranyo cy’agateganyo')}</Text>
+        <Text variant="heading" style={styles.totalAmount}>{money(total)}</Text>
+      </View>
+      <Button label={copy(locale, 'Choose pickup time', 'Hitamo igihe cyo kwakira')}
+        disabled={!checkoutReady} onPress={() => router.push('/checkout')} />
+    </View>}>
       <Text variant="title" accessibilityRole="header">{copy(locale, 'Your cart', 'Igitebo cyawe')}</Text>
       {tooManyLines && <Text accessibilityRole="alert" tone="red">{cartLineLimitNotice(locale)}</Text>}
       {cart.length === 0 && <Card>
@@ -88,10 +94,6 @@ export default function CartScreen() {
         </Card>;
       })}
       {count > 0 && <View style={styles.summary}>
-        <View style={styles.itemBar}>
-          <Text variant="label">{copy(locale, 'Estimated total', 'Igiteranyo cy’agateganyo')}</Text>
-          <Text variant="heading">{money(total)}</Text>
-        </View>
         <Text variant="small" tone="muted">{copy(locale, 'Availability, tax and final price are confirmed at checkout.', 'Kuboneka, umusoro n’igiciro cya nyuma byemezwa mbere yo kwishyura.')}</Text>
         {!checkoutAllowed && <Text variant="small" tone="muted">{copy(locale, 'Use the CrustCaper mobile app to place an order.', 'Koresha porogaramu ya CrustCaper kuri telefoni kugira ngo utange komande.')}</Text>}
         {status !== 'ready' && <Button label={copy(locale, 'Refresh menu', 'Vugurura amafunguro')} variant="secondary"
@@ -111,4 +113,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.38 },
   edit: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 10 },
   summary: { gap: 7 },
+  totalLabel: { flexShrink: 1 },
+  totalAmount: { maxWidth: '100%', flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
 });
