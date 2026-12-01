@@ -221,6 +221,7 @@ export function useOrderStatus(orderId: string | null, { readOnly = false, watch
   const [known, setKnown] = useState<Order | null>(null);
   const [failure, setFailure] = useState<{ orderId: string; error: unknown } | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [confirmedId, setConfirmedId] = useState<string | null>(null);
   const [delayedPaymentId, setDelayedPaymentId] = useState<string | null>(null);
   const version = useRef(0);
   const pending = useRef<Promise<Order | null> | null>(null);
@@ -247,6 +248,7 @@ export function useOrderStatus(orderId: string | null, { readOnly = false, watch
         if (request !== version.current) return null;
         setKnown(order);
         setFailure(null);
+        setConfirmedId(orderId);
         monitor.onResult({ order });
         if (!readOnly && isExpiredUnpaidHold(order)) {
           // A reordered basket can retry the local journal transition if this best-effort write fails.
@@ -256,6 +258,7 @@ export function useOrderStatus(orderId: string | null, { readOnly = false, watch
       } catch (error) {
         if (request !== version.current) return null;
         setFailure({ orderId, error });
+        setConfirmedId(null);
         if (error instanceof ApiError && (error.code === 'unauthenticated' || error.code === 'not_found')) {
           setKnown(null);
         }
@@ -313,6 +316,8 @@ export function useOrderStatus(orderId: string | null, { readOnly = false, watch
       if (polling.current === monitor) {
         polling.current = null;
         version.current++;
+        // Keep the summary for continuity but recheck a one-time pickup code on return.
+        setConfirmedId(null);
       }
       monitor.clearTimer();
     }
@@ -331,6 +336,7 @@ export function useOrderStatus(orderId: string | null, { readOnly = false, watch
 
   return {
     order: known?.id === orderId ? known : null,
+    confirmed: confirmedId !== null && confirmedId === orderId,
     failed: failure !== null && failure.orderId === orderId,
     error: failure?.orderId === orderId ? failure.error : null,
     loading: loadingId !== null && loadingId === orderId,
