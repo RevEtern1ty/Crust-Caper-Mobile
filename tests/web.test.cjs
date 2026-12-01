@@ -407,7 +407,7 @@ test('Pickup keeps each ready code with its own order and hides it when verifica
     sessionStorage.setItem(ledgerKey, '{');
   });
   await button(page, 'Refresh order status').tap();
-  await shown(page, 'Could not verify the pickup code. Refresh the order to try again.');
+  await shown(page, 'Could not verify the pickup code.');
   assert.equal(await pickupCode.count(), 0);
   await tab('Pickup').tap();
   await shown(page, 'Could not check the order. Try again when you’re connected.');

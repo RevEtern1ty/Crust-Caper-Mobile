@@ -253,10 +253,8 @@ export default function OrdersScreen({ directOrderId }: { directOrderId?: string
             <Card style={styles.pickupCode}>
               {confirmed && !loading ? <PickupCode code={pickupCode} locale={locale} /> : codeCheckFailed ? (
                 <>
-                  <Text tone="muted" accessibilityLiveRegion="polite">
-                    {t('Could not verify the pickup code. Refresh the order to try again.',
-                      'Ntitwashoboye kugenzura kode yo gufata komande. Vugurura komande wongere ugerageze.')}
-                  </Text>
+                  <Text variant="label">{t('Could not verify the pickup code.', 'Ntitwashoboye kugenzura kode yo gufata komande.')}</Text>
+                  <Text selectable accessibilityRole="alert" tone="red">{checkoutError(statusError, locale)}</Text>
                   <Button label={t('Refresh order status', 'Vugurura uko komande ihagaze')}
                     onPress={() => { void refresh(); }} busy={loading} variant="secondary" />
                 </>
