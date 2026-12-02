@@ -2,6 +2,7 @@ import { Tabs, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShop } from '../../src/state/shop';
+import { useWelcome, WelcomeProvider } from '../../src/state/welcome';
 import { colors, Icon, Text } from '../../src/ui/core';
 import { copy } from '../../src/ui/format';
 
@@ -31,7 +32,12 @@ function BrandHeader() {
 }
 
 export default function TabLayout() {
+  return <WelcomeProvider><TabNavigator /></WelcomeProvider>;
+}
+
+function TabNavigator() {
   const { locale } = useShop();
+  const { mode } = useWelcome();
   const { bottom } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const tabBarHeight = bottom + 45 + Math.ceil(18 * fontScale);
@@ -50,6 +56,7 @@ export default function TabLayout() {
       tabBarLabelPosition: 'below-icon',
     }}>
       <Tabs.Screen name="index" options={{
+        ...(mode !== 'menu' ? { headerShown: false, tabBarStyle: { display: 'none' } } : {}),
         title: copy(locale, 'Menu', 'Ifunguro'),
         tabBarIcon: ({ color }) => <Icon name="restaurant-outline" size={21} color={color} />,
       }} />

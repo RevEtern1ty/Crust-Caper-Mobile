@@ -45,7 +45,11 @@ async function newPage(context, setClock = true) {
   page.setDefaultTimeout(7500);
   if (setClock) await page.clock.setFixedTime(new Date('2026-06-15T10:02:00Z'));
   await page.goto(base);
-  await shown(page, 'Double Smash');
+  const browse = button(page, 'Browse menu');
+  const product = button(page, /^Double Smash,/);
+  await browse.or(product).first().waitFor();
+  if (await browse.isVisible()) await browse.click();
+  await product.waitFor();
   return { page, errors };
 }
 
@@ -86,6 +90,54 @@ async function confirmCheckout(page, validatePhone = false) {
   await button(page, 'Leave payment pending').click();
   await shown(page, /This payment is being checked/);
 }
+
+test('welcome is bilingual, keyboard-accessible and shown only once', async t => {
+  const page = await (await newContext(t, 320, 568)).newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base);
+  await shown(page, /Big flavour/);
+  assert.equal(await button(page, /^Double Smash,/).count(), 0);
+  assert.equal(await isInViewport(button(page, 'Browse menu')), true);
+  await capture(page, '320-en-welcome');
+  await button(page, 'Ikinyarwanda').click();
+  await shown(page, /Uburyohe bwinshi/);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'rw');
+  assert.equal(await button(page, 'Ikinyarwanda').getAttribute('aria-pressed'), 'true');
+  const browse = button(page, 'Reba ifunguro');
+  assert.equal(await isInViewport(browse), true);
+  await capture(page, '320-rw-welcome');
+  await browse.press('Enter');
+  await button(page, /^Double Smash,/).waitFor();
+  await page.reload();
+  await button(page, /^Double Smash,/).waitFor();
+  assert.equal(await button(page, 'Reba ifunguro').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('direct product, saved cart and pending checkout bypass the welcome', async t => {
+  const link = await (await newContext(t)).newPage();
+  await link.goto(base + '/product/double-smash');
+  await button(link, /^Add to cart/).waitFor();
+  assert.equal(await button(link, 'Browse menu').count(), 0);
+
+  const { page } = await newPage(await newContext(t));
+  await fillCart(page);
+  const clearWelcome = () => page.evaluate(() => localStorage.removeItem('crustcaper.welcome.v1'));
+  await clearWelcome();
+  await page.goto(base);
+  await button(page, /^View cart/).waitFor();
+  assert.equal(await button(page, 'Browse menu').count(), 0);
+
+  await button(page, /^View cart/).click();
+  await confirmCheckout(page);
+  const orderId = await lastOrderId(page);
+  await clearWelcome();
+  await page.goto(base);
+  await button(page, /^Double Smash,/).waitFor();
+  assert.equal(await button(page, 'Browse menu').count(), 0);
+  assert.equal(await lastOrderId(page), orderId);
+});
 
 const draftStorageKey = 'crustcaper.draft.v1';
 
@@ -346,6 +398,7 @@ test('opening settings directly still provides a path back to the menu', async t
   await page.goto(base + '/settings');
   await shown(page, 'Settings');
   await page.getByRole('link', { name: 'Menu, back', exact: true }).click();
+  await button(page, 'Browse menu').click();
   await shown(page, 'Double Smash');
 });
 

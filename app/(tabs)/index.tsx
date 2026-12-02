@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { Category, Product } from '../../src/domain/types';
 import { useShop } from '../../src/state/shop';
+import { useWelcome } from '../../src/state/welcome';
 import { Button, Card, colors, Icon, Screen, Text } from '../../src/ui/core';
 import { copy, kigaliTime, money, nextPickupSlot, slotLabel } from '../../src/ui/format';
 import { menuPhoto } from '../../src/ui/menu-photos';
+import WelcomeScreen from '../../src/ui/welcome-screen';
 
 const categories = [
   { id: 'burgers', en: 'Burgers', rw: 'Burgeri' },
@@ -46,7 +48,12 @@ function ProductTile({ product, featured = false, wide = false }: { product: Pro
   );
 }
 
-export default function MenuScreen() {
+export default function MenuRoute() {
+  const { mode } = useWelcome();
+  return mode === 'menu' ? <MenuScreen /> : <WelcomeScreen />;
+}
+
+function MenuScreen() {
   const { locale, menu, status, refreshing, refreshMenu, count, total } = useShop();
   const { width } = useWindowDimensions();
   const compactCategories = width < 380;

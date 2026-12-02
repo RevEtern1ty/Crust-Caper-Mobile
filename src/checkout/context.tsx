@@ -11,6 +11,7 @@ import { CheckoutController, CheckoutError, type CheckoutJournal } from './contr
 
 type Context = {
   journal: CheckoutJournal | null;
+  restoring: boolean;
   restoreFailed: boolean;
   busy: boolean;
   retryRestore: () => Promise<void>;
@@ -31,6 +32,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
   const running = useRef(false);
   const [journal, setJournal] = useState<CheckoutJournal | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -61,6 +63,8 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
       }
     }, () => {
       if (active) setRestoreFailed(true);
+    }).finally(() => {
+      if (active) setRestoring(false);
     });
     return () => { active = false; };
   }, [controller]);
@@ -81,6 +85,7 @@ export function CheckoutProvider({ children }: PropsWithChildren) {
 
   const value: Context = {
     journal,
+    restoring,
     restoreFailed,
     busy,
     retryRestore: async () => {
