@@ -243,6 +243,8 @@ jobs:
       - name: Smoke-test the same APK offline in a headless Android emulator
         if: matrix.profile != 'local'
         id: android_smoke
+        env:
+          CRUSTCAPER_EXPECT_WELCOME: '1'
         timeout-minutes: 20
         shell: bash
         run: |

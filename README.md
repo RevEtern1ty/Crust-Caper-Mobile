@@ -12,7 +12,7 @@ Open the [Mobile CI runs](https://github.com/RevEtern1ty/Crust-Caper-Mobile/acti
 
 ### Place a demo order
 
-1. Open **Double Smash**, choose extras and quantity, and check the item total on **Add to cart**. Open the cart and choose a pickup time.
+1. On your first visit, choose a language and select **Browse menu**. Open **Double Smash**, choose extras and quantity, then check the item total on **Add to cart**. Open the cart and choose a pickup time.
 2. Select **Use demo number** and review and confirm the order.
 3. Select **Simulate successful payment** to open **Orders**.
 4. Select **Simulate preparation** and **Simulate ready for pickup**. Open **Pickup** to see the selected order’s time and code. The same code appears in **Orders** and disappears after **Simulate pickup**.

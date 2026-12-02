@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShop } from '../../src/state/shop';
+import { useWelcome, WelcomeProvider } from '../../src/state/welcome';
 import { CartHeaderButton } from '../../src/ui/cart-header-button';
 import { colors, Icon, Text } from '../../src/ui/core';
 import { copy } from '../../src/ui/format';
@@ -83,10 +84,17 @@ function CustomerTabBar({ state, descriptors, navigation, insets }: TabBarProps)
 }
 
 export default function TabLayout() {
+  return <WelcomeProvider><TabNavigator /></WelcomeProvider>;
+}
+
+function TabNavigator() {
   const { locale } = useShop();
+  const { mode } = useWelcome();
   return (
-    <Tabs tabBar={props => <CustomerTabBar {...props} />} screenOptions={{ header: () => <BrandHeader /> }}>
+    <Tabs tabBar={props => mode !== 'menu' && props.state.routes[props.state.index].name === 'index'
+      ? null : <CustomerTabBar {...props} />} screenOptions={{ header: () => <BrandHeader /> }}>
       <Tabs.Screen name="index" options={{
+        headerShown: mode === 'menu',
         title: copy(locale, 'Menu', 'Ifunguro'),
         tabBarIcon: ({ focused, color, size }) => <Icon name={focused ? 'restaurant' : 'restaurant-outline'} size={size} color={color} />,
       }} />

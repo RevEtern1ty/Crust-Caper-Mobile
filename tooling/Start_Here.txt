@@ -6,6 +6,7 @@ CRUSTCAPER MOBILE BROWSER DEMO
    node preview-server.cjs from the extracted folder.
 4. Copy the address shown in the window into your browser. Keep the window open.
 
+On the welcome screen choose English or Kinyarwanda, then open the menu.
 Order a Double Smash, choose a pickup time, and select Use demo number.
 Confirm the order and simulate payment. Orders lets you simulate preparation
 and pickup. The demo uses synthetic data and runs on your computer.
