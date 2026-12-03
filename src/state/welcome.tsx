@@ -31,7 +31,7 @@ export function WelcomeProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     // An existing cart or order opts a returning customer into the menu permanently.
-    if (hasSavedActivity && seen === false) enter();
+    if (hasSavedActivity && seen !== true) enter();
   }, [enter, hasSavedActivity, seen]);
 
   let mode: WelcomeMode = 'welcome';
