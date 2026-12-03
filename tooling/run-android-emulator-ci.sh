@@ -116,6 +116,24 @@ if [[ "$api" == 24 ]]; then
 else
   timeout --kill-after=2s 12s adb shell wm dismiss-keyguard
 fi
+if [[ "$api" == 35 ]]; then
+  # boot_completed can precede the Pixel 5 overlay and SystemUI relayout.
+  # Open a system activity first and wait for the real bar to cover the cutout.
+  timeout --kill-after=2s 18s adb shell am start -W -a android.settings.SETTINGS > "$evidence_dir/status-bar-settings.txt"
+  bar_deadline=$((SECONDS + 45))
+  until timeout --kill-after=2s 8s adb shell dumpsys window displays \
+      | python3 tooling/check-android-15-status-bar.py geometry > "$evidence_dir/status-bar-before-app.txt" 2>&1; do
+    if (( SECONDS >= bar_deadline )); then
+      cat "$evidence_dir/status-bar-before-app.txt" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  cat "$evidence_dir/status-bar-before-app.txt"
+  timeout --kill-after=2s 8s adb exec-out screencap -p > "$evidence_dir/status-bar-system.png"
+  timeout --kill-after=2s 8s adb shell input keyevent KEYCODE_HOME
+  export CRUSTCAPER_VERIFY_ANDROID15_STATUS_BAR=1
+fi
 if [[ "$profile" == local ]]; then
   printf 'checkout_transport=emulator-host-alias\n' >> "$receipt"
   timeout --signal=INT --kill-after=55s 7m python3 tooling/android-connected-checkout.py \

@@ -334,6 +334,16 @@ if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b
 if not all(int.from_bytes(header[index:index+4], "big") for index in (16, 20)):
     sys.exit("The emulator screenshot has zero width or height.")
 PY
+  if [[ ${CRUSTCAPER_VERIFY_ANDROID15_STATUS_BAR:-0} == 1 ]]; then
+    local check_file="$(dirname -- "${BASH_SOURCE[0]}")/check-android-15-status-bar.py"
+    local report="${1%.png}-status-bar.txt"
+    if ! device 8s shell dumpsys window displays | python3 "$check_file" geometry 2>&1 | tee "$report"; then
+      fail 'SystemUI did not lay out the status bar around the display cutout.'
+    fi
+    if ! device 12s exec-out screencap | python3 "$check_file" pixels 2>&1 | tee -a "$report"; then
+      fail 'The system clock or status icons are clipped or missing.'
+    fi
+  fi
 }
 
 cold_launch() {

@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - native
+          - android-demo
           - pilot
           - ios-minimum
           - ios-minimum-checkout
@@ -123,6 +124,8 @@ jobs:
               && '[{"profile":"local","artifact":"local-api24-x86"}]'
               || inputs.suite == 'android-9-connected'
               && '[{"profile":"local","artifact":"local-api28"}]'
+              || inputs.suite == 'android-demo'
+              && '[{"profile":"demo","artifact":"demo"}]'
               || '[{"profile":"demo","artifact":"demo"},{"profile":"stage","artifact":"connected-ci"},{"profile":"local","artifact":"local-api24-x86"}]') }}
     env:
       EXPO_NO_TELEMETRY: 1
@@ -339,7 +342,7 @@ jobs:
 
   ios-simulator:
     name: ${{ inputs.suite == 'ios-current-checkout' && 'Verify customer checkout on iOS 26.5' || inputs.suite == 'ios-minimum-checkout' && 'Verify customer checkout on iOS 16.0' || inputs.suite == 'ios-minimum' && 'Verify connected Release on iOS 16.0' || inputs.suite == 'pilot' && 'Build iOS Release and load menu from the local API' || 'Build and launch iOS demo on simulator' }}
-    if: inputs.suite != 'android-minimum-connected' && inputs.suite != 'android-9-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: inputs.suite != 'android-demo' && inputs.suite != 'android-minimum-connected' && inputs.suite != 'android-9-connected' && inputs.suite != 'ios-runner-probe' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: macos-26
     timeout-minutes: ${{ (inputs.suite == 'ios-minimum-checkout' || inputs.suite == 'ios-current-checkout') && 75 || inputs.suite == 'ios-minimum' && 60 || 45 }}
     env:
