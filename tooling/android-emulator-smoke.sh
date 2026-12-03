@@ -10,8 +10,13 @@ apk=$1
 profile=$2
 evidence_dir=$3
 package="com.crustcaper.mobile.$profile"
+expect_welcome=${CRUSTCAPER_EXPECT_WELCOME:-0}
 android_sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 build_tools=${CRUSTCAPER_ANDROID_BUILD_TOOLS:-$android_sdk/build-tools/36.0.0}
+if [[ "$expect_welcome" != 0 && "$expect_welcome" != 1 ]]; then
+  printf 'CRUSTCAPER_EXPECT_WELCOME must be 0 or 1.\n' >&2
+  exit 2
+fi
 mkdir -p -- "$evidence_dir"
 if [[ -e "$evidence_dir/evidence.txt" || -e "$evidence_dir/failure.txt" ]]; then
   printf 'Use a fresh Android smoke evidence directory.\n' >&2
@@ -29,6 +34,7 @@ original_airplane=''
 original_wifi=''
 observed_pid=''
 apk_hash=''
+welcome_seen=false
 
 bounded_adb() {
   local duration=$1
@@ -262,7 +268,7 @@ dump_ui() {
   [[ -s "$scratch_dir/window.xml" ]]
 }
 
-verify_ui() {
+inspect_ui() {
   python3 - "$scratch_dir/window.xml" "$package" "$profile" <<'PY'
 import re
 import sys
@@ -275,6 +281,8 @@ except (ET.ParseError, OSError) as error:
     sys.exit(f"Invalid UiAutomator hierarchy: {error}")
 
 labels = set()
+welcome_labels = {"Browse menu", "Reba ifunguro"}
+welcome_control = None
 for node in root.iter("node"):
     if node.get("package") != package:
         continue
@@ -284,7 +292,16 @@ for node in root.iter("node"):
     left, top, right, bottom = map(int, bounds.groups())
     if right <= max(0, left) or bottom <= max(0, top):
         continue
-    labels.update(" ".join(node.get(name, "").split()) for name in ("text", "content-desc"))
+    node_labels = {" ".join(node.get(name, "").split()) for name in ("text", "content-desc")}
+    labels.update(node_labels)
+    if welcome_labels & node_labels and node.get("enabled") == "true" and node.get("clickable") == "true":
+        welcome_control = ((max(0, left) + right) // 2, (max(0, top) + bottom) // 2)
+
+if welcome_labels & labels:
+    if welcome_control is None:
+        sys.exit("The welcome action is not enabled and tappable.")
+    print(*welcome_control)
+    sys.exit(0)
 
 required = {"CrustCaper", "Menu", "Orders", "Pickup"}
 missing = required - labels
@@ -320,7 +337,7 @@ PY
 }
 
 cold_launch() {
-  local tag=$1 previous_pid=$2 launch detail attempt deadline seconds
+  local tag=$1 previous_pid=$2 launch detail attempt deadline seconds x y
   phase_start "Cold launch: $tag"
   observed_pid=''
   network_is_offline || fail 'The emulator has an active network before launch.'
@@ -345,17 +362,35 @@ cold_launch() {
   deadline=$((SECONDS + 45))
   for ((attempt = 0; attempt < 14 && SECONDS < deadline; attempt++)); do
     [[ $(app_pid) == "$observed_pid" ]] || fail 'The app exited or restarted while rendering its UI.'
-    if dump_ui && detail=$(verify_ui 2>&1); then break; fi
+    if dump_ui && detail=$(inspect_ui 2>&1); then
+      if [[ -z "$detail" ]]; then break; fi
+      [[ "$tag" == first-launch ]] || fail 'Welcome returned on the second cold launch.'
+      if ! $welcome_seen; then
+        read -r x y <<< "$detail"
+        cp -- "$scratch_dir/window.xml" "$evidence_dir/welcome.xml"
+        capture_screen "$evidence_dir/welcome.png"
+        device 8s shell input tap "$x" "$y"
+        welcome_seen=true
+        detail='The menu did not open after tapping the welcome action.'
+        continue
+      fi
+      detail='The menu did not open after tapping the welcome action.'
+    fi
     sleep 1
   done
   [[ -z "$detail" ]] || fail "The expected $profile UI did not render. $detail"
+  if [[ "$tag" == first-launch && "$expect_welcome" == 1 ]] && ! $welcome_seen; then
+    fail 'The first cold launch opened the menu without showing the required welcome screen.'
+  fi
 
   phase_start "Observe a stable app process: $tag"
   for ((seconds = 0; seconds < 10; seconds++)); do
     sleep 1
     [[ $(app_pid) == "$observed_pid" ]] || fail 'The app exited or changed PID during the 10-second observation.'
   done
-  dump_ui && verify_ui || fail 'The required app UI did not remain visible after observation.'
+  if ! dump_ui || ! detail=$(inspect_ui) || [[ -n "$detail" ]]; then
+    fail 'The required app UI did not remain visible after observation.'
+  fi
   cp -- "$scratch_dir/window.xml" "$evidence_dir/$tag.xml"
   capture_screen "$evidence_dir/$tag.png"
   [[ $(app_pid) == "$observed_pid" ]] || fail 'The app exited or changed PID during screenshot capture.'
@@ -371,3 +406,6 @@ cold_launch second-launch "$first_pid"
 printf 'Profile: %s\nPackage: %s\nEmulator: %s\nAndroid API: %s\nAPK SHA-256: %s\nInstalled APK SHA-256: %s\nEmbedded JS bytes: %s\nLauncher: %s\nNetwork: no active default network or ADB reverse mappings\nCold launch PIDs: %s, %s\nStable UI observation: at least 10 seconds per launch\n' \
   "$profile" "$package" "$serial" "$android_api" "$apk_hash" "$installed_hash" "$bundle_bytes" "$component" \
   "$first_pid" "$observed_pid" | tee "$evidence_dir/evidence.txt"
+if $welcome_seen; then
+  printf 'Welcome: captured and opened on first launch, skipped on second cold launch\n' | tee -a "$evidence_dir/evidence.txt"
+fi

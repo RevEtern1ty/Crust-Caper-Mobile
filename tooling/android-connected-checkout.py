@@ -446,7 +446,14 @@ def checkout(args, evidence):
             device.install(args.apk, summary["apkSha256"])
         device.launch()
         device.wait_label("CrustCaper")
-        device.matching_label(re.compile(r"Double Smash, .+"), "the Double Smash menu item")
+        first_action = device.matching_label(
+            re.compile(r"Browse menu|Double Smash, .+"), "the welcome action or connected menu"
+        )
+        opened_welcome = first_action == "Browse menu"
+        if opened_welcome:
+            device.capture(evidence / "welcome.png")
+            device.tap_label("Browse menu")
+            device.matching_label(re.compile(r"Double Smash, .+"), "the Double Smash menu item")
         device.capture(evidence / "menu.png")
         device.tap_label(r"Double Smash, .+")
         if not previous:
@@ -548,6 +555,8 @@ def checkout(args, evidence):
                   else "exact installed APK", "same pending order after force-stop", "synthetic payment",
                   "paid kitchen order", "same ready order and code visible on Orders and Pickup",
                   "pickup code removed after collection on both tabs", "collected order after force-stop"]
+        if opened_welcome:
+            checks.insert(1, "opened the connected menu from the first-launch welcome screen")
         if not previous:
             checks.insert(1, "item quantity and total changed before adding to the cart")
         if args.check_payment_return:

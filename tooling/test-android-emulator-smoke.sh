@@ -55,6 +55,11 @@ case "$1" in
   logcat) printf 'Mock app failure\n' ;;
   exec-out)
     if [[ $2 == cat ]]; then
+      if [[ $SMOKE_MOCK_SCENARIO == welcome* && ! -e welcome-entered ||
+            $SMOKE_MOCK_SCENARIO == welcome-reappears && $(cat starts) == 2 ]]; then
+        printf '<hierarchy><node package="%s" bounds="[10,12][50,48]" content-desc="Browse menu" enabled="true" clickable="true"/></hierarchy>\n' "$package"
+        exit
+      fi
       labels=('CrustCaper' 'Menu' 'Orders' 'Pickup')
       if [[ $SMOKE_MOCK_PROFILE == demo || $SMOKE_MOCK_SCENARIO == wrong-ui ]]; then
         labels+=('Double Smash, 9,200 RWF' 'Demo store · No slots available')
@@ -101,6 +106,7 @@ case "$1" in
       'cmd package resolve-activity '*) printf '%s/.MainActivity\n' "$package" ;;
       'mktemp -d '*) printf '/data/local/tmp/crustcaper-smoke.Fixture1\n' ;;
       'input keyevent KEYCODE_WAKEUP'|'wm dismiss-keyguard'|'uiautomator dump '*|'rm -f '*|'rmdir '*) ;;
+      'input tap 30 30') [[ ! -e welcome-entered ]]; touch welcome-entered ;;
       'am force-stop '*) printf '0\n' >pid ;;
       'am start '*)
         runs=$(cat starts)
@@ -126,9 +132,11 @@ with ZipFile(sys.argv[1], "w") as archive:
 PY
 
 run_case() {
-  local scenario=$1 profile=$2 android_api=${3:-35} exit_status=0
+  local scenario=$1 profile=$2 android_api=${3:-35} exit_status=0 expect_welcome=0
   local evidence="$fixture/$scenario-$profile-$android_api"
   export SMOKE_MOCK_SCENARIO=$scenario SMOKE_MOCK_PROFILE=$profile SMOKE_MOCK_API=$android_api
+  if [[ $scenario == welcome* || $scenario == missing-welcome ]]; then expect_welcome=1; fi
+  rm -f -- "$fixture/welcome-entered"
   : >"$fixture/commands"
   : >"$fixture/samples"
   printf 'disabled\n' >"$fixture/airplane"
@@ -137,18 +145,32 @@ run_case() {
   printf '0\n' >"$fixture/starts"
   printf '0\n' >"$fixture/offline-probes"
 
-  bash "$root/tooling/android-emulator-smoke.sh" "$fixture/fixture.apk" "$profile" "$evidence" \
+  CRUSTCAPER_EXPECT_WELCOME=$expect_welcome bash "$root/tooling/android-emulator-smoke.sh" "$fixture/fixture.apk" "$profile" "$evidence" \
     >"$fixture/current.log" 2>&1 || exit_status=$?
-  if [[ $scenario == good || $scenario == flapping ]]; then
+  if [[ $scenario == good || $scenario == flapping || $scenario == welcome ]]; then
     if (( exit_status != 0 )); then cat "$fixture/current.log" >&2; return 1; fi
     grep -Fxq 'Result: passed' "$evidence/evidence.txt"
     grep -Fxq "Android API: $android_api" "$evidence/evidence.txt"
     [[ -s "$evidence/first-launch.xml" && -s "$evidence/second-launch.png" ]]
     [[ $(wc -l <"$fixture/samples") -eq 20 ]]
     [[ $(cat "$fixture/starts") == 2 ]]
+    if [[ $scenario == welcome ]]; then
+      [[ -s "$evidence/welcome.png" && -s "$evidence/welcome.xml" ]]
+      grep -Fxq 'Welcome: captured and opened on first launch, skipped on second cold launch' "$evidence/evidence.txt"
+      [[ $(grep -cFx 'shell input tap 30 30' "$fixture/commands") == 1 ]]
+    else
+      [[ ! -e "$evidence/welcome.png" ]]
+    fi
   else
     if (( exit_status == 0 )); then cat "$fixture/current.log" >&2; return 1; fi
     [[ -s "$evidence/failure.txt" && ! -e "$evidence/evidence.txt" ]]
+  fi
+  if [[ $scenario == missing-welcome ]]; then
+    grep -Fq 'without showing the required welcome screen' "$fixture/current.log"
+    [[ $(cat "$fixture/starts") == 1 ]]
+  elif [[ $scenario == welcome-reappears ]]; then
+    grep -Fq 'Welcome returned on the second cold launch.' "$fixture/current.log"
+    [[ $(grep -cFx 'shell input tap 30 30' "$fixture/commands") == 1 ]]
   fi
   if [[ $android_api == 28 ]]; then
     grep -Fxq 'shell dumpsys wifi' "$fixture/commands"
@@ -167,6 +189,10 @@ run_case() {
 
 run_case good demo
 run_case good stage
+run_case welcome demo
+run_case welcome stage
+run_case missing-welcome demo
+run_case welcome-reappears demo
 run_case physical demo
 run_case reverse demo
 run_case wrong-bytes demo

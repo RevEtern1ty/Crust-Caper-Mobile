@@ -8,6 +8,15 @@ final class CrustCaperCheckoutTests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: "com.crustcaper.mobile.local")
         app.launch()
 
+        let welcome = buttons(labeled: "Browse menu", in: app)
+        let firstAction = app.buttons.matching(NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@", "Browse menu", "Double Smash,"
+        )).firstMatch
+        XCTAssertTrue(firstAction.waitForExistence(timeout: 30), "The welcome or connected menu must appear")
+        if welcome.firstMatch.exists {
+            capture("welcome", app: app)
+            try tap(welcome, named: "Browse menu", in: app, scrolls: 2)
+        }
         let menuItem = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Double Smash,")).firstMatch
         // The connected menu arrives asynchronously after a cold launch.
         XCTAssertTrue(menuItem.waitForExistence(timeout: 30), "The connected menu must show Double Smash")
