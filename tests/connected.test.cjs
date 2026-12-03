@@ -17,6 +17,11 @@ function button(page, name) {
   return page.getByRole('button', { name, exact: typeof name === 'string' });
 }
 
+async function openFirstMenu(page, origin, locale = 'en') {
+  await page.goto(origin);
+  await button(page, locale === 'rw' ? 'Reba ifunguro' : 'Browse menu').click();
+}
+
 async function shown(page, phrase) {
   await page.getByText(phrase, { exact: typeof phrase === 'string' }).filter({ visible: true }).first().waitFor();
 }
@@ -234,7 +239,7 @@ test('checkout shows the server-confirmed item names when the buyer menu is stal
   const origin = 'http://127.0.0.1:' + server.address().port;
   await page.route(api + menuPath, route => route.fulfill({ json: stale, headers: { 'Access-Control-Allow-Origin': origin } }));
 
-  await page.goto(origin);
+  await openFirstMenu(page, origin);
   await button(page, new RegExp('^' + staleName + ',')).click();
   await button(page, new RegExp(staleOption)).click();
   await button(page, /^Add to cart/).click();
@@ -825,8 +830,7 @@ async function downloadedReceipt(page) {
   return Buffer.concat(chunks);
 }
 
-async function placeBrowserOrder(page, origin, buyer, screenshot) {
-  await page.goto(origin);
+async function placeBrowserOrder(page, buyer, screenshot) {
   await shown(page, 'Double Smash');
   if (screenshot) {
     await page.evaluate(() => document.fonts.ready);
@@ -985,7 +989,8 @@ test('waiting for payment slows status checks while manual refresh and kitchen u
     if (request.method() === 'POST' && /\/api\/v1\/orders(?:\/[^/]+\/payments)?$/.test(request.url())) writes.push(request.url());
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const { order } = await placeBrowserOrder(page, origin, { ...contact, email: 'payment-wait-fixture@example.test' });
+  await openFirstMenu(page, origin);
+  const { order } = await placeBrowserOrder(page, { ...contact, email: 'payment-wait-fixture@example.test' });
   const orderUrl = `${api}/orders/${order.id}`;
   const readCount = () => reads.filter(url => url === orderUrl).length;
   const waitForRead = () => page.waitForResponse(response => response.url() === orderUrl && response.request().method() === 'GET' && response.ok());
@@ -1290,7 +1295,8 @@ test('open Orders reconciles a declined checkout after its pickup hold expires',
     if (/^\/(?:quotes|orders(?:\/[^/]+\/(?:payments|reorder))?)$/.test(path)) writes.push(path);
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const { order, attempt } = await placeBrowserOrder(page, origin, { ...contact, email: 'hold-expiry-fixture@example.test' });
+  await openFirstMenu(page, origin);
+  const { order, attempt } = await placeBrowserOrder(page, { ...contact, email: 'hold-expiry-fixture@example.test' });
   const orderPath = `/orders/${order.id}`;
   const initialWrites = ['/quotes', '/orders', orderPath + '/payments'];
   const settlement = page.waitForResponse(response =>
@@ -1670,7 +1676,8 @@ test('an open picked-up order shows a later fiscal receipt without manual refres
     if (request.method() === 'GET') reads.push(request.url());
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const { order } = await placeBrowserOrder(page, origin, { ...contact, email: 'receipt-after-pickup@example.test' });
+  await openFirstMenu(page, origin);
+  const { order } = await placeBrowserOrder(page, { ...contact, email: 'receipt-after-pickup@example.test' });
   await button(page, 'Confirm local test payment').click();
   await shown(page, 'Order accepted');
 
@@ -1849,7 +1856,7 @@ test('a shared order previews the mobile cart limit before saving it', { timeout
   const page = await browser.newPage({ viewport: { width: 320, height: 800 }, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(6500);
   const origin = 'http://127.0.0.1:' + server.address().port;
-  await page.goto(origin);
+  await openFirstMenu(page, origin);
   await button(page, /^Double Smash,/).click();
   await button(page, /^Add to cart/).click();
   await button(page, /^View cart/).click();
@@ -2013,7 +2020,7 @@ test('the buyer can open the cart from product details and return to their selec
   page.setDefaultTimeout(6500);
 
   const origin = 'http://127.0.0.1:' + server.address().port;
-  await page.goto(origin);
+  await openFirstMenu(page, origin);
   await button(page, /^Double Smash,/).click();
   await button(page, /^Add to cart/).click();
   await button(page, /^Classic Smash,/).click();
@@ -2121,7 +2128,7 @@ test('a selected item option survives a menu refresh until the buyer explicitly 
     ]);
   }
 
-  await page.goto(origin);
+  await openFirstMenu(page, origin);
   await button(page, /^Double Smash,/).click();
   const cheese = button(page, /Extra cheese/);
   const noPickles = button(page, /No pickles/);
@@ -2222,7 +2229,7 @@ test('the menu and Pickup show the checkout window when the device clock is a da
         await button(page, 'Kinyarwanda').click();
         await shown(page, 'Amagenamiterere');
       }
-      await page.goto(origin);
+      await openFirstMenu(page, origin, copy.locale);
       assert.equal(await page.evaluate(() => Date.now()), deviceTime.valueOf());
       const banner = button(page, /Fixture Kigali/);
       const availability = banner.getByText(/^Fixture district · /);
@@ -2311,7 +2318,7 @@ test('open Menu and Pickup advance past expired windows without polling hidden t
         await button(page, 'Kinyarwanda').click();
         await shown(page, 'Amagenamiterere');
       }
-      await page.goto(origin);
+      await openFirstMenu(page, origin, copy.locale);
       const tab = name => page.getByRole('tab', { name });
       const banner = button(page, /Fixture Kigali/);
       const first = 'Fixture district · ' + copy.date + ' · 12:30–12:40';
@@ -2419,7 +2426,7 @@ test('an open checkout clears an expired pickup window and waits for an explicit
   const quoteResponse = () => page.waitForResponse(response =>
     response.url() === api + '/quotes' && response.request().method() === 'POST' && response.ok());
 
-  await page.goto('http://127.0.0.1:' + server.address().port);
+  await openFirstMenu(page, 'http://127.0.0.1:' + server.address().port);
   await button(page, /^Double Smash,/).click();
   await button(page, /^Add to cart/).click();
   await button(page, /^View cart/).click();
@@ -2482,7 +2489,8 @@ test('guest rotation and logout recover from committed responses lost by the bro
     const key = Object.keys(sessionStorage).find(name => name.endsWith('.guest'));
     return key ? JSON.parse(sessionStorage.getItem(key)) : null;
   });
-  const { order, attempt } = await placeBrowserOrder(page, origin, { ...contact, email: 'session-lifecycle@example.test' });
+  await openFirstMenu(page, origin);
+  const { order, attempt } = await placeBrowserOrder(page, { ...contact, email: 'session-lifecycle@example.test' });
   const original = await readGuest();
   assert.ok(original?.sessionId);
 
@@ -3068,7 +3076,8 @@ test('connected checkout, receipt, pickup, recovery, payment return and restaura
   const watch = (pattern, method = 'POST') => page.waitForResponse(response =>
     pattern.test(response.url()) && response.request().method() === method && response.ok());
   const opened = 'http://127.0.0.1:' + server.address().port;
-  const { order, attempt } = await placeBrowserOrder(page, opened, contact, 'connected-menu');
+  await openFirstMenu(page, opened);
+  const { order, attempt } = await placeBrowserOrder(page, contact, 'connected-menu');
   assert.equal(order.total, 9200);
   assert.equal(attempt.status, 'processing');
   assert.equal(await button(page, 'Simulate successful payment').count(), 0);
@@ -3239,7 +3248,8 @@ test('connected checkout, receipt, pickup, recovery, payment return and restaura
   await button(secondDevice, 'Restore saved checkout').click();
   await button(secondDevice, 'Restore saved checkout').waitFor({ state: 'detached' });
   assert.deepEqual(recoveryPaymentWrites, []);
-  const { order: followUp } = await placeBrowserOrder(secondDevice, opened, contact);
+  await secondDevice.goto(opened);
+  const { order: followUp } = await placeBrowserOrder(secondDevice, contact);
   assert.notEqual(followUp.id, order.id);
   assert.deepEqual(recoveryPaymentWrites, [api + '/orders/' + followUp.id + '/payments']);
   await secondDevice.close();
@@ -3282,7 +3292,8 @@ test('connected checkout, receipt, pickup, recovery, payment return and restaura
   assert.equal(await page.getByText('Pickup code', { exact: true }).count(), 0);
   await capture(page, 'connected-order-collected');
 
-  const { order: newerOrder } = await placeBrowserOrder(page, opened, contact);
+  await page.goto(opened);
+  const { order: newerOrder } = await placeBrowserOrder(page, contact);
   const views = [];
   page.on('request', request => {
     if (request.method() === 'GET' && request.url().startsWith(api + '/orders/')) views.push(request.url());
