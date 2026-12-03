@@ -205,6 +205,26 @@ function savedCartQuantity(page) {
   return page.evaluate(key => JSON.parse(sessionStorage[key]).cart[0].quantity, draftStorageKey);
 }
 
+test('recovering cart storage keeps the already opened menu visible', async t => {
+  const page = await (await newContext(t, 320, 568)).newPage();
+  await page.addInitScript(key => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      if (this === sessionStorage && name === key && !window.allowDraftRead) {
+        throw new DOMException('Injected cart read failure', 'SecurityError');
+      }
+      return getItem.call(this, name);
+    };
+  }, draftStorageKey);
+  await page.goto(base);
+  await shown(page, 'Your saved cart could not be opened.');
+  await page.evaluate(() => { window.allowDraftRead = true; });
+  await button(page, 'Retry cart storage').click();
+  await page.getByRole('alert').filter({ hasText: 'Your saved cart could not be opened.' }).waitFor({ state: 'hidden' });
+  await button(page, /^Double Smash,/).waitFor();
+  assert.equal(await button(page, 'Browse menu').count(), 0);
+});
+
 test('cart keyboard controls identify each configuration in both languages', async t => {
   const { page, errors } = await newPage(await newContext(t, 320));
   await fillCart(page);

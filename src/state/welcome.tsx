@@ -13,7 +13,9 @@ export function WelcomeProvider({ children }: PropsWithChildren) {
   const { hydrated, count, draftStorageError } = useShop();
   const { journal, restoreFailed, guestSessionEndPending } = useCheckout();
   const [seen, setSeen] = useState<boolean | null>(null);
+  const [openedForRecovery, setOpenedForRecovery] = useState(false);
   const hasSavedActivity = count > 0 || !!journal?.active || !!journal?.orderIds.length || guestSessionEndPending;
+  const needsRecovery = !!draftStorageError || restoreFailed;
 
   useEffect(() => {
     let active = true;
@@ -34,8 +36,12 @@ export function WelcomeProvider({ children }: PropsWithChildren) {
     if (hasSavedActivity && seen !== true) enter();
   }, [enter, hasSavedActivity, seen]);
 
+  useEffect(() => {
+    if (needsRecovery) setOpenedForRecovery(true);
+  }, [needsRecovery]);
+
   let mode: WelcomeMode = 'welcome';
-  if (seen || hasSavedActivity || draftStorageError || restoreFailed) mode = 'menu';
+  if (seen || hasSavedActivity || needsRecovery || openedForRecovery) mode = 'menu';
   else if (seen === null || !hydrated || !journal) mode = 'loading';
 
   return <WelcomeContext.Provider value={{ mode, enter }}>{children}</WelcomeContext.Provider>;
