@@ -91,7 +91,7 @@ function TabNavigator() {
   const { locale } = useShop();
   const { mode } = useWelcome();
   return (
-    <Tabs tabBar={props => mode !== 'menu' && props.state.routes[props.state.index].name === 'index'
+    <Tabs tabBar={props => mode !== 'menu' && props.state.routes[props.state.index]?.name === 'index'
       ? null : <CustomerTabBar {...props} />} screenOptions={{ header: () => <BrandHeader /> }}>
       <Tabs.Screen name="index" options={{
         headerShown: mode === 'menu',
